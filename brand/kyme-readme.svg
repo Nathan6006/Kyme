@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 235" role="img" aria-label="kyme">
+  <rect width="640" height="235" rx="36" fill="#FFF8ED"/>
+  <g transform="translate(40 40)">
+  <g id="tile" transform="translate(1 1) scale(1.185)">
+    <path d="M28 0H92A28 28 0 0 1 120 28V92A28 28 0 0 1 92 120H28A28 28 0 0 1 0 92V28A28 28 0 0 1 28 0Z" fill="#0A3029"/>
+  </g>
+  <g id="daybreak" transform="translate(17.4952 17.4952) scale(0.91008)">
+    <path d="M104.437 54.30854 A44.8 44.8 0 0 1 17.6029 74.475" fill="none" stroke="#7BE6BF" stroke-width="22.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M17.6029 45.525 A44.8 44.8 0 0 1 65.69146 15.563" fill="none" stroke="#7BE6BF" stroke-width="22.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="91.67838" cy="28.32162" r="11.25" fill="#FF914F"/>
+  </g>
+  <g id="kyme" transform="translate(182 10) scale(1)">
+    <path id="letter-k" d="M10 10V102M63 40L10 82M35 63L67 102" fill="none" stroke="#0A3029" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="letter-y" d="M92 40C98 58 107 80 120 101M151 40Q140 76 122 106C111 126 102 137 84 131" fill="none" stroke="#0A3029" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="letter-m" d="M178 102V40M178 69C178 50 189 38 205 38C220 38 228 48 228 66V102M228 68Q228 38 254 38C270 38 279 48 279 66V102" fill="none" stroke="#0A3029" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="letter-e" d="M307 68H368C368 49 355 37 338 37C319 37 305 51 305 71C305 91 320 105 340 105Q354 105 364 96" fill="none" stroke="#0A3029" stroke-width="16.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</g>
+</svg>

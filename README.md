@@ -1,4 +1,4 @@
-<img src="brand/kyme-horizontal-light.svg" alt="kyme" height="56">
+<img src="brand/kyme-readme.svg" alt="kyme" height="84">
 
 # kyme
 
@@ -21,9 +21,3 @@ Deploy it with `cd mcp && npm install && npx wrangler deploy`.
 ## Brand
 
 `brand/` holds the logo masters (Daybreak D21B, Pine) and the palette.
-
-## Old address
-
-`mirror/` is deployed to the `nliptas` Pages project: it passes every request
-through to usekyme.pages.dev, so nliptas.pages.dev runs the same app on the
-same data. It only needs redeploying if `mirror/` changes.
