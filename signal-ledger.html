@@ -321,6 +321,10 @@ h3.gc-name{margin:0;cursor:default}
 .rem:hover .star,.rem:focus-within .star,.rem .star.on{opacity:1}
 .rem .star:hover{background:var(--panel-2);color:var(--ink)}
 .rem .star.on{color:var(--acc,var(--me))}
+.rem .star.mv svg{stroke-linecap:round}
+.grpmenu{max-height:min(60vh,420px);overflow:auto}
+.grpmenu .dot{flex:none;width:9px;height:9px;border-radius:50%}
+.grpmenu .vs-opt[aria-checked="true"]::after{content:"✓";color:var(--ink-3);font-weight:600}
 .rem .star.on svg{fill:currentColor}
 @media (pointer:coarse){.rem .star{opacity:.6}}
 
@@ -3246,6 +3250,7 @@ var ICON={
   chev:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg>',
   x:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>',
   plus:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>',
+  move:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5V12.5h11V5.5H8L6.5 3.5h-4zM6.5 9h4M9 7.2 10.8 9 9 10.8"/></svg>',
   trash:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.6 8.5h4.8l.6-8.5"/></svg>'
 };
 var tk={editing:null,doneOpen:false,pinAll:false,pop:null,booted:false,draft:"",skip:{}};
@@ -3962,6 +3967,16 @@ function remRow(person,t,mine){
     st.onclick=function(){setPinned(person,t,!on);};
     main.appendChild(st);
   }
+  if(mine&&tasks[person].groups.length){
+    var mv=el("button","star mv");mv.innerHTML=ICON.move;
+    mv.title="Move to another group";mv.setAttribute("aria-label","Move "+t.text+" to another group");mv.setAttribute("aria-haspopup","menu");
+    mv.onclick=function(ev){
+      ev.preventDefault();
+      if(dueMenu&&dueMenu.anchor===mv){closeDueMenu();return;}
+      openGroupMenu(mv,person,t);
+    };
+    main.appendChild(mv);
+  }
   if(mine){
     var x=el("button","x","×");x.title="Delete";x.setAttribute("aria-label","Delete "+t.text);
     x.onclick=function(){tasks[person].items=tasks[person].items.filter(function(y){return y!==t;});markTasksDirty(person);render();};
@@ -3969,6 +3984,46 @@ function remRow(person,t,mine){
   }
   row.appendChild(main);
   return row;
+}
+
+/* Pick which group a task sits in: General, then every group, nested ones indented. */
+function openGroupMenu(anchor,person,t){
+  closeDueMenu();
+  var m=el("div","duemenu grpmenu");m.setAttribute("role","menu");
+  function add(gid,name,depth,color){
+    var b=el("button","vs-opt");b.setAttribute("role","menuitemradio");b.setAttribute("aria-checked",String((t.group||"")===gid));
+    var d=el("i","dot");d.style.background=color||"var(--ink-3)";d.style.marginLeft=(depth*14)+"px";
+    b.appendChild(d);b.appendChild(el("span","vs-n",name||"Untitled"));
+    b.onclick=function(){
+      closeDueMenu();
+      if((t.group||"")===gid)return;
+      var from=t.group||"";
+      moveTask(person,t.id,gid,null);
+      tasks[person].groups.forEach(function(g){if(g.id===gid)g.collapsed=false;});
+      markTasksDirty(person);render();
+      toast("Moved to "+(name||"Untitled"),["Undo",function(){moveTask(person,t.id,from,null);markTasksDirty(person);render();}]);
+    };
+    m.appendChild(b);
+  }
+  add("","General",0,null);
+  (function walk(parent,depth){
+    childGroups(person,parent).forEach(function(g){add(g.id,g.name,depth,groupColor(person,g));walk(g.id,depth+1);});
+  })("",0);
+  document.body.appendChild(m);
+  var r=anchor.getBoundingClientRect();
+  var left=Math.max(8,Math.min(window.innerWidth-m.offsetWidth-8,r.right-m.offsetWidth));
+  var top=r.bottom+4;
+  if(top+m.offsetHeight>window.innerHeight-8&&r.top-m.offsetHeight-4>8)top=r.top-m.offsetHeight-4;
+  m.style.left=(left+window.scrollX)+"px";m.style.top=(top+window.scrollY)+"px";
+  anchor.setAttribute("aria-expanded","true");
+  var away=function(ev){if(!m.contains(ev.target)&&!anchor.contains(ev.target))closeDueMenu();};
+  var esc=function(ev){if(ev.key==="Escape"){closeDueMenu();anchor.focus();}};
+  dueMenu={el:m,anchor:anchor,away:away,esc:esc};
+  setTimeout(function(){
+    document.addEventListener("pointerdown",away,true);
+    document.addEventListener("keydown",esc,true);
+    var f=m.querySelector('[aria-checked="true"]')||m.querySelector("button");if(f)f.focus({preventScroll:true});
+  },0);
 }
 
 function newRow(person,gid){
