@@ -653,31 +653,170 @@ th{color:var(--ink-3);font-weight:500;font-size:10.5px;letter-spacing:.07em;text
 .sparkbox{margin-top:4px}
 .sparkbox svg{display:block;width:100%;height:26px;overflow:visible}
 
-/* ---- landing (signed out) ---- */
-.lp{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:clamp(40px,6vw,80px);align-items:start;padding-block:36px 48px}
-@media (min-width:901px){
-  main:has(.lp-page){padding-block:0}
-  .lp-page{display:flex;align-items:center;min-height:calc(100svh - 50px)}
-  .lp{width:100%;align-items:stretch;padding-block:40px}
-  .lp-show{display:flex;flex-direction:column;min-height:420px;max-height:calc(100svh - 130px)}
-  .lp-show .lp-two{flex:1;min-height:0}
-  .lp-show .lp-col{height:100%}
-}
-.lp-say{max-width:400px}
-.lp h2{font-size:clamp(27px,2.5vw,35px);line-height:1.34;font-weight:600;letter-spacing:-.02em;margin:0 0 clamp(28px,4.5vh,46px)}
-.lp h2 span{display:block}
-.lp h2 em{font-style:normal;color:var(--ink-3);font-weight:500}
-.lp-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
-.lp-tabs{display:flex;border-bottom:1px solid var(--line);background:var(--panel-2)}
+/* ---- landing (signed out) ----
+   Hero, what it does, and a closing ask; the form opens in a dialog from the
+   header or any call to action. Sections come in variants (lpPick) that the
+   lab bar (?lab) switches between. */
+.lp-page{--lp-ink:#0A3029;--lp-pine:#105143;--lp-mint:#7BE6BF;--lp-peach:#FF914F;--lp-mist:#EFF5ED;--lp-ivory:#FFF8ED;
+  --lp-head:#0A3029;--lp-cta:#105143;--lp-cta-ink:#FFF8ED;--lp-soft:#EFF5ED;color:var(--ink)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .lp-page{--lp-head:#FFF8ED;--lp-cta:#7BE6BF;--lp-cta-ink:#0A3029;--lp-soft:#202a26}}
+:root[data-theme="dark"] .lp-page{--lp-head:#FFF8ED;--lp-cta:#7BE6BF;--lp-cta-ink:#0A3029;--lp-soft:#202a26}
+main:has(.lp-page){padding-block:0}
+.lp-page h2,.lp-page h3,.lp-page h4{color:var(--lp-head);margin:0;font-family:var(--f-disp)}
+.lp-page p{margin:0}
+.lp-h{font-size:clamp(40px,6.2vw,78px);line-height:1.02;font-weight:700;letter-spacing:-.04em;text-wrap:balance}
+.lp-sub{font-size:clamp(17px,1.35vw,19.5px);line-height:1.5;color:var(--ink-2);max-width:31em;margin-top:22px!important;text-wrap:pretty}
+.lp-acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:30px}
+.lp-btn{font-family:var(--f-disp);font-weight:700;font-size:16px;border-radius:12px;padding:14px 22px;border:1.5px solid var(--lp-cta);background:var(--lp-cta);color:var(--lp-cta-ink);cursor:pointer;transition:transform .12s,filter .15s}
+.lp-btn:hover{filter:brightness(1.1)}
+.lp-btn:active{transform:scale(.97)}
+.lp-btn.quiet{background:none;color:var(--lp-head);border-color:var(--line-2)}
+.lp-btn.quiet:hover{border-color:var(--lp-head);filter:none}
+.lp-btn:focus-visible,.hd-in:focus-visible,.hd-up:focus-visible,.lp-bk:focus-visible{outline:2px solid var(--lp-cta,#105143);outline-offset:3px}
+.lp-note{font-size:13.5px;color:var(--ink-3);margin-top:14px!important}
+/* header, signed out */
+.hd-in{background:none;border:0;font:inherit;font-size:14.5px;font-weight:600;color:var(--ink);padding:8px 10px;border-radius:9px;cursor:pointer}
+.hd-in:hover{background:var(--panel-2)}
+.hd-up{border:0;font:inherit;font-size:14.5px;font-weight:700;background:var(--logo-tile);color:#FFF8ED;padding:9px 15px;border-radius:10px;cursor:pointer}
+.hd-up:hover{filter:brightness(1.12)}
+
+/* a full-width band inside the centered column */
+.lp-band{background:var(--c);box-shadow:0 0 0 100vmax var(--c);clip-path:inset(0 -100vmax)}
+
+/* the score ring: the logo's ring, drawn from a real score */
+.rg{display:block;flex:none}
+.rg path{fill:none;stroke-linecap:round}
+.rg .rg-s{stroke:var(--signal)}
+.rg .rg-n{stroke:var(--noise)}
+.rg text{font-family:var(--f-disp);font-weight:800;letter-spacing:-.04em;fill:var(--lp-head);font-variant-numeric:tabular-nums}
+
+/* hero A: words beside a day you can change */
+.lp-hero-a{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,470px);gap:clamp(36px,6vw,96px);align-items:center;min-height:calc(100svh - 76px);padding-block:36px 56px}
+.lp-demo{background:var(--panel);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow);padding:20px 20px 16px}
+.lp-demo-top{display:flex;align-items:center;gap:16px;padding-bottom:16px}
+.lp-demo-top b{display:block;font-family:var(--f-disp);font-size:19px;font-weight:700;color:var(--lp-head);letter-spacing:-.01em}
+.lp-demo-top span{font-size:13.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.lp-day{display:grid;grid-template-columns:34px 1fr;height:min(46svh,400px);min-height:300px}
+.lp-day .lp-hrs{grid-column:1}
+.lp-day .lp-col{height:100%}
+.lp-bk{cursor:pointer;border-top:0;border-right:0;border-bottom:0;font-family:inherit;text-align:left;transition:background .18s,border-color .18s,color .18s}
+.lp-bk b{font-size:11.5px}
+.lp-hint{font-size:13px;color:var(--ink-3);padding-top:12px;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.lp-hint .key{font-size:12px;gap:5px}
+.lp-hint .swatch{width:10px;height:10px;border-radius:3px;border:0}
+
+/* hero B: the pine band, with the day laid on its side */
+.lp-hero-b{--c:#0A3029;padding-block:clamp(56px,10vh,110px) clamp(48px,8vh,84px);text-align:center;display:flex;flex-direction:column;align-items:center}
+.lp-hero-b .lp-h{color:#FFF8ED;max-width:13em}
+.lp-hero-b .lp-sub{color:#b9cdc4;margin-inline:auto}
+.lp-hero-b .lp-acts{justify-content:center}
+.lp-hero-b .lp-btn{background:#7BE6BF;border-color:#7BE6BF;color:#0A3029}
+.lp-hero-b .lp-btn.quiet{background:none;color:#FFF8ED;border-color:#3d6258}
+.lp-hero-b .lp-btn.quiet:hover{border-color:#FFF8ED}
+.lp-strip{display:flex;align-items:center;gap:clamp(14px,2.4vw,28px);width:100%;max-width:980px;margin-top:clamp(40px,7vh,72px);text-align:left}
+.lp-strip .rg .rg-s{stroke:#7BE6BF}.lp-strip .rg .rg-n{stroke:#FF914F}.lp-strip .rg text{fill:#FFF8ED}
+.lp-track-w{flex:1;min-width:0}
+.lp-track{position:relative;height:64px;border-radius:14px;background:#0f3d34}
+.lp-track .lp-bk{position:absolute;top:6px;bottom:6px;border:0;border-radius:9px;padding:0 9px;font-size:12px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#0A3029}
+.lp-track .lp-bk.s{background:#7BE6BF}
+.lp-track .lp-bk.n{background:#FF914F}
+.lp-track.play .lp-bk{animation:lp-in .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i) * 90ms + 250ms);transform-origin:left center}
+@keyframes lp-in{from{transform:scaleX(0);opacity:0}}
+.lp-ticks{position:relative;height:20px;margin-top:6px;font-family:var(--f-mono);font-size:10.5px;color:#7fa093}
+.lp-ticks span{position:absolute;transform:translateX(-50%)}
+.lp-hero-b .lp-hint{color:#7fa093;justify-content:center;padding-top:4px}
+
+/* hero C: your day beside a friend's */
+.lp-hero-c{padding-block:clamp(40px,7vh,84px) 56px}
+.lp-hero-c .lp-top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px 56px;align-items:end;margin-bottom:clamp(32px,5vh,52px)}
+.lp-hero-c .lp-sub{margin-top:0!important}
+.lp-hero-c .lp-show{--ph:19px}
+
+/* what it does */
+.lp-sec{padding-block:clamp(56px,9vh,112px)}
+.lp-sec>h3{font-size:clamp(28px,3.3vw,44px);line-height:1.08;font-weight:700;letter-spacing:-.03em;max-width:16em;text-wrap:balance}
+.lp-sec>.lp-lede{font-size:17.5px;line-height:1.5;color:var(--ink-2);max-width:34em;margin-top:14px}
+.lp-rows{display:flex;flex-direction:column;gap:clamp(48px,8vh,96px);margin-top:clamp(40px,6vh,72px)}
+.lp-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,6vw,96px);align-items:center}
+.lp-row:nth-child(even) .lp-fig{order:-1}
+.lp-row h4{font-size:clamp(22px,2.1vw,28px);font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.lp-row p{font-size:16.5px;line-height:1.55;color:var(--ink-2);margin-top:12px;max-width:27em}
+.lp-fig{background:var(--lp-soft);border-radius:24px;padding:clamp(20px,3vw,40px);display:flex;justify-content:center}
+.lp-fig>div{width:100%;max-width:390px}
+.fg-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:16px 18px}
+.fg-t{font-family:var(--f-disp);font-weight:700;font-size:14px;color:var(--lp-head);display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.fg-bar{display:grid;grid-template-columns:96px 1fr 52px;gap:10px;align-items:center;font-size:13px;padding:5px 0;color:var(--ink-2)}
+.fg-bar i{height:9px;border-radius:5px;background:var(--signal);display:block}
+.fg-bar.n i{background:var(--noise)}
+.fg-bar em{font-style:normal;font-family:var(--f-mono);font-size:11.5px;color:var(--ink-3);text-align:right}
+.fg-task{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:14px;border-top:1px solid var(--line)}
+.fg-task:first-of-type{border-top:0}
+.fg-task u{width:17px;height:17px;border-radius:6px;border:1.5px solid var(--line-2);flex:none;text-decoration:none;display:grid;place-items:center;font-size:11px;color:#fff}
+.fg-task.done u{background:var(--signal);border-color:var(--signal)}
+.fg-task.done span{color:var(--ink-3);text-decoration:line-through}
+.fg-task span{flex:1;min-width:0}
+.fg-due{font-style:normal;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 9px;background:var(--panel-2);color:var(--ink-2);white-space:nowrap}
+.fg-due.hot{background:var(--noi-soft);color:var(--noise)}
+.fg-add{margin-top:10px;border:1px dashed var(--line-2);border-radius:10px;padding:9px 12px;font-size:13.5px;color:var(--ink-3)}
+.fg-note{display:flex;gap:12px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:13px 15px}
+.fg-note svg{width:38px;height:38px;flex:none;border-radius:9px}
+.fg-note b{display:block;font-size:14.5px;color:var(--ink);font-weight:700}
+.fg-note span{display:block;font-size:13.5px;color:var(--ink-2);line-height:1.4;margin-top:1px}
+.fg-note time{margin-left:auto;font-size:11.5px;color:var(--ink-3);white-space:nowrap;padding-top:2px}
+.fg-week{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:92px;margin-top:18px}
+.fg-week div{display:flex;gap:3px;align-items:flex-end;height:100%}
+.fg-week i{flex:1;border-radius:4px 4px 2px 2px;background:var(--me);display:block}
+.fg-week i+i{background:var(--them)}
+.fg-days{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;font-size:11px;color:var(--ink-3);text-align:center;margin-top:6px}
+.fg-leg{display:flex;gap:14px;font-size:12px;color:var(--ink-3);margin-top:12px}
+.fg-leg .dot{display:inline-block;margin-right:5px}
+
+/* a day with kyme (the other middle) */
+.lp-tl{margin-top:clamp(36px,6vh,64px);display:grid;grid-template-columns:auto minmax(0,1fr);max-width:860px}
+.lp-tl>time{grid-column:1;font-family:var(--f-disp);font-weight:700;font-size:15px;color:var(--lp-head);padding:2px 26px 0 0;white-space:nowrap;text-align:right}
+.lp-tl .lp-stop{grid-column:2;border-left:2px solid var(--line-2);padding:0 0 44px 28px;position:relative}
+.lp-tl .lp-stop:last-child{padding-bottom:0;border-left-color:transparent}
+.lp-tl .lp-stop::before{content:"";position:absolute;left:-8px;top:5px;width:14px;height:14px;border-radius:50%;background:var(--bg);border:3px solid var(--signal);box-sizing:border-box}
+.lp-tl h4{font-size:20px;font-weight:700;letter-spacing:-.015em}
+.lp-tl p{font-size:15.5px;line-height:1.5;color:var(--ink-2);margin-top:6px;max-width:30em}
+.lp-tl .fg-note,.lp-tl .lp-mini{margin-top:14px;max-width:420px}
+.lp-mini{position:relative;height:40px;border-radius:10px;background:var(--panel-2)}
+.lp-mini i{position:absolute;top:5px;bottom:5px;border-radius:6px;background:var(--signal)}
+.lp-mini i.n{background:var(--noise)}
+
+/* the rest, in three short columns */
+.lp-also{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,56px);padding-block:clamp(36px,6vh,64px);border-top:1px solid var(--line)}
+.lp-also h4{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.lp-also p{font-size:15px;line-height:1.5;color:var(--ink-2);margin-top:6px}
+
+/* the closing ask */
+.lp-end-a{--c:#105143;padding-block:clamp(56px,10vh,104px);text-align:center}
+.lp-end-a h3{color:#FFF8ED;font-size:clamp(32px,4.6vw,60px);font-weight:700;letter-spacing:-.035em;line-height:1.04}
+.lp-end-a p{color:#bfd8cd;font-size:17px;margin-top:14px}
+.lp-end-a .lp-acts{justify-content:center}
+.lp-end-a .lp-btn{background:#7BE6BF;border-color:#7BE6BF;color:#0A3029}
+.lp-end-b{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;padding-block:clamp(40px,7vh,72px);border-top:1px solid var(--line)}
+.lp-end-b h3{font-size:clamp(26px,3vw,38px);font-weight:700;letter-spacing:-.03em}
+.lp-end-b .lp-acts{margin-top:0}
+.lp-foot{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-block:26px 34px;font-size:13.5px;color:var(--ink-3)}
+.lp-foot .logo{height:22px}
+
+/* the sign-in dialog */
+.lp-modal{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:18px;background:color-mix(in srgb,#0A3029 55%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:lp-fade .18s ease-out}
+.lp-modal .lp-card{width:100%;max-width:420px;position:relative;animation:lp-rise .22s cubic-bezier(.2,.8,.2,1)}
+.lp-x{position:absolute;top:-44px;right:0;width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:20px;line-height:1;cursor:pointer}
+@keyframes lp-fade{from{opacity:0}}
+@keyframes lp-rise{from{transform:translateY(14px);opacity:0}}
+.lp-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+.lp-tabs{display:flex;border-bottom:1px solid var(--line);background:var(--panel-2);border-radius:16px 16px 0 0;overflow:hidden}
 .lp-tab{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:15px 12px 13px;font-size:14px;color:var(--ink-3);cursor:pointer;transition:color .15s,border-color .15s}
 .lp-tab:hover{color:var(--ink-2)}
 .lp-tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600;background:var(--panel)}
-.authform.lp-form{padding:32px 28px;gap:22px}
+.authform.lp-form{padding:28px 26px;gap:20px}
 .lp-form .field{gap:10px}
 .lp-form .form-err:empty{display:none}
-
 .lp-form .field input{padding:14px 14px}
-.lp-form .big-pill{padding:15px 20px;margin-top:10px}
+.lp-form .big-pill{padding:15px 20px;margin-top:6px}
 
 /* preview: the real day column, two people, hour ruler and painted blocks */
 .lp-show{--ph:21px;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
@@ -700,12 +839,29 @@ th{color:var(--ink-3);font-weight:500;font-size:10.5px;letter-spacing:.07em;text
 .lp-legend .key{gap:5px}
 .lp-legend .swatch{width:10px;height:10px;border-radius:3px}
 
+/* the lab bar (?lab): switch each section's variant */
+.lp-lab{position:fixed;z-index:70;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 20px);
+  background:#0A3029;color:#FFF8ED;border-radius:16px;padding:9px 12px;font-size:12px;box-shadow:0 12px 34px -10px rgba(0,0,0,.5)}
+.lp-lab div{display:flex;align-items:center;gap:4px}
+.lp-lab span{color:#8fb3a5;margin-right:3px}
+.lp-lab button{border:0;border-radius:8px;padding:5px 9px;font:inherit;font-weight:600;background:#12423a;color:#FFF8ED;cursor:pointer}
+.lp-lab button[aria-pressed="true"]{background:#7BE6BF;color:#0A3029}
+
 @media (max-width:900px){
-  .lp{grid-template-columns:1fr;gap:28px;padding-block:24px 20px}
-  .lp-say{order:1;max-width:none}
-  .lp-show{order:2}
-  .lp h2{font-size:23px}
+  .lp-hero-a{grid-template-columns:1fr;min-height:0;padding-block:28px 40px;gap:32px}
+  .lp-hero-c .lp-top{grid-template-columns:1fr}
+  .lp-row{grid-template-columns:1fr;gap:22px}
+  .lp-row:nth-child(even) .lp-fig{order:0}
+  .lp-also{grid-template-columns:1fr}
+  .lp-strip{flex-direction:column;align-items:stretch}
+  .lp-strip .rg{align-self:center}
+  .lp-track .lp-bk{padding:0;font-size:0}
+  .lp-tl>time{padding-right:14px;font-size:13px}
+  .lp-tl .lp-stop{padding-left:20px}
+  .lp-acts .lp-btn{flex:1;text-align:center;white-space:nowrap}
+  .hd-in{padding:8px 6px}
 }
+@media (prefers-reduced-motion:reduce){.lp-track.play .lp-bk,.lp-modal,.lp-modal .lp-card{animation:none}}
 
 /* ---- identity gate ---- */
 .gate{max-width:420px;margin:64px auto;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:26px 22px;box-shadow:var(--shadow)}
@@ -1505,7 +1661,7 @@ function render(){
 
 function renderWho(){
   var w=document.getElementById("who");w.innerHTML="";
-  if(!state.me)return;
+  if(!state.me){signedOutHeader(w);return;}
   var flag=el("span","saveflag",saveNote||"");flag.id="saveflag";
   w.appendChild(flag);
   var friends=account.friends||[];
@@ -1778,34 +1934,147 @@ function field(label,type,auto,id){
   w.appendChild(i);
   return w;
 }
-/* The signed-out page: one line on what it is, the form, and a preview of a
-   scored day. The three figures below are drawn from the real components. */
-function authView(){
-  var wrap=el("div","lp-page");
-  var lp=el("div","lp");
+/* ---------------- the signed-out page ----------------
+   A hero, what the app does, and a closing ask. Each section has variants;
+   lpPick says which one shows. Opening the page with ?lab adds a bar that
+   switches them (kept on this device), to choose between designs. */
+var LP_OPTS={
+  hero:[["a","Split"],["b","Pine band"],["c","Versus"]],
+  line:[["1","Know"],["2","Signal?"],["3","Beat"]],
+  mid:[["rows","Features"],["day","A day"]],
+  end:[["a","Band"],["b","Quiet"]]
+};
+var LP_LINES={
+  "1":"Know where your day went.",
+  "2":"Was today signal or noise?",
+  "3":"Score your day. Beat your friend."
+};
+var lpPick={hero:"a",line:"1",mid:"rows",end:"a"};
+var lpLab=false,authOpen=false;
+try{
+  lpLab=/[?&]lab\b/.test(location.search)||localStorage.getItem("kyme.lab.on")==="1";
+  if(lpLab){
+    localStorage.setItem("kyme.lab.on","1");
+    var lpSaved=JSON.parse(localStorage.getItem("kyme.lab")||"{}");
+    Object.keys(lpPick).forEach(function(k){if(LP_OPTS[k].some(function(o){return o[0]===lpSaved[k];}))lpPick[k]=lpSaved[k];});
+  }
+}catch(e){}
 
-  var say=el("div","lp-say");
-  var h=el("h2");
-  [["Track","your tasks"],["Score","your day"],["Compare","with a friend"]].forEach(function(l){
-    var line=el("span");
-    line.appendChild(document.createTextNode(l[0]+" "));
-    line.appendChild(el("em",null,l[1]));
-    h.appendChild(line);
-  });
-  say.appendChild(h);
-  say.appendChild(authCard());
-  lp.appendChild(say);
-  lp.appendChild(dayPreview());
+function openAuth(mode){authMode=mode;authError="";authOpen=true;render();}
+function closeAuth(){authOpen=false;render();}
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&authOpen&&!state.me)closeAuth();});
 
-  wrap.appendChild(lp);
-  return wrap;
+/* Sign in and Create account, in the header whenever you're signed out. */
+function signedOutHeader(w){
+  var a=el("button","hd-in","Sign in");a.onclick=function(){openAuth("login");};
+  var b=el("button","hd-up","Create account");b.onclick=function(){openAuth("register");};
+  w.appendChild(a);w.appendChild(b);
+}
+function lpActs(){
+  var d=el("div","lp-acts");
+  var b=el("button","lp-btn","Create account");b.onclick=function(){openAuth("register");};
+  var a=el("button","lp-btn quiet","Sign in");a.onclick=function(){openAuth("login");};
+  d.appendChild(b);d.appendChild(a);
+  return d;
+}
+var LP_SUB="kyme scores your day in five-minute blocks: signal for time well spent, noise for the rest. Keep one task list, and compare days with a friend.";
+var LP_TILE='<svg viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="28" fill="#0A3029"/><g transform="translate(13.92 13.92) scale(0.768)" fill="none" stroke-linecap="round"><path d="M103.97312 58.46216 A44 44 0 0 1 19.06121 76.125M19.06121 43.875 A44 44 0 0 1 61.53784 16.02688" stroke="#7BE6BF" stroke-width="24"/><circle cx="91.1127" cy="28.8873" r="12" fill="#FF9A5E" stroke="none"/></g></svg>';
+
+/* The score ring: signal and noise as two arcs with the logo's round ends. */
+function ringSVG(p,size){
+  var R=44,SW=15,GAP=30,cx=60,cy=60;
+  function pt(deg){var r=(deg-90)*Math.PI/180;return (cx+R*Math.cos(r)).toFixed(2)+" "+(cy+R*Math.sin(r)).toFixed(2);}
+  function arc(a,b,cls){return '<path class="'+cls+'" stroke-width="'+SW+'" d="M'+pt(a)+' A'+R+" "+R+" 0 "+(b-a>180?1:0)+" 1 "+pt(b)+'"/>';}
+  var body;
+  if(p===null)body='<circle cx="60" cy="60" r="44" fill="none" stroke="var(--line-2)" stroke-width="'+SW+'"/>';
+  else if(p>=100||p<=0)body=arc(1,359.9,p>=100?"rg-s":"rg-n");
+  else{
+    var free=360-2*GAP,s=Math.max(2,Math.min(free-2,free*p/100));
+    body=arc(GAP/2,GAP/2+s,"rg-s")+arc(GAP*1.5+s,360-GAP/2,"rg-n");
+  }
+  return '<svg class="rg" width="'+size+'" height="'+size+'" viewBox="0 0 120 120" role="img" aria-label="'+(p===null?"No score":p+" percent signal")+'">'+body+
+    '<text x="60" y="'+(p===null?66:69)+'" text-anchor="middle" font-size="'+(p===null?18:27)+'">'+(p===null?"—":p+"%")+"</text></svg>";
 }
 
-/* Two scored days drawn the way the app draws them. Minutes from 6am. */
+/* Two scored days drawn the way the app draws them. Minutes from midnight. */
 var LP_DAY=[
   ["you",78,[[400,440,"s","gym"],[450,490,"n","scrolling"],[510,705,"s","deep work"],[720,760,"n","phone"],[780,930,"s","essay"],[945,990,"n","youtube"],[1020,1125,"s","problem sets"],[1170,1215,"n","scrolling"],[1230,1340,"s","reading"]],"10h 0m signal · 2h 50m noise"],
   ["a friend",47,[[430,470,"n","scrolling"],[540,630,"s","lecture"],[645,720,"n","chat"],[795,900,"s","lab report"],[915,1005,"n","youtube"],[1080,1150,"s","revision"],[1200,1290,"n","games"]],"4h 25m signal · 4h 55m noise"]
 ];
+var LP_SPAN=1020,LP_TOP=360;
+/* The hero's day: yours to flip. */
+var lpDemo=LP_DAY[0][2].map(function(b){return b.slice();}),lpPlayed=false;
+function lpScore(){
+  var s=0,n=0;
+  lpDemo.forEach(function(b){if(b[2]==="s")s+=b[1]-b[0];else n+=b[1]-b[0];});
+  var hm=function(m){return Math.floor(m/60)+"h "+(m%60?m%60+"m":"").trim();};
+  return {p:s+n?Math.round(100*s/(s+n)):null,s:hm(s).trim(),n:hm(n).trim()};
+}
+function lpHours(cls,horizontal){
+  var hrs=el("div",cls);
+  [6,9,12,15,18,21].forEach(function(h){
+    var sp=el("span",null,(h>12?h-12:h)+(h<12?"am":"pm"));
+    sp.style[horizontal?"left":"top"]=((h*60-LP_TOP)/LP_SPAN*100)+"%";
+    hrs.appendChild(sp);
+  });
+  return hrs;
+}
+function lpBlock(b,i,horizontal,redraw){
+  var e=el("button","lp-bk "+(horizontal?"":"lp-ev ")+b[2]);e.type="button";
+  e.style[horizontal?"left":"top"]=((b[0]-LP_TOP)/LP_SPAN*100)+"%";
+  e.style[horizontal?"width":"height"]=((b[1]-b[0])/LP_SPAN*100)+"%";
+  e.style.setProperty("--i",i);
+  e.setAttribute("aria-label",b[3]+", "+(b[2]==="s"?"signal":"noise")+". Switch.");
+  if(horizontal){if(b[1]-b[0]>=90)e.textContent=b[3];}else if(b[1]-b[0]>=40)e.appendChild(el("b",null,b[3]));
+  e.onclick=function(){b[2]=b[2]==="s"?"n":"s";redraw();};
+  return e;
+}
+function lpKeys(){
+  var f=frag();
+  [["signal","var(--signal)"],["noise","var(--noise)"]].forEach(function(k){
+    var w=el("span","key");var sw=el("span","swatch");sw.style.background=k[1];
+    w.appendChild(sw);w.appendChild(document.createTextNode(k[0]));f.appendChild(w);
+  });
+  return f;
+}
+/* Upright, in a card (hero A). */
+function demoCard(){
+  var box=el("div","lp-demo"),sc=lpScore();
+  var top=el("div","lp-demo-top");
+  top.innerHTML=ringSVG(sc.p,84);
+  var t=el("div");
+  t.appendChild(el("b",null,"Tuesday"));
+  t.appendChild(el("span",null,sc.s+" signal, "+sc.n+" noise"));
+  top.appendChild(t);
+  box.appendChild(top);
+  var day=el("div","lp-day");
+  day.appendChild(lpHours("lp-hrs",false));
+  var col=el("div","lp-col");
+  var redraw=function(){box.replaceWith(demoCard());};
+  lpDemo.forEach(function(b,i){col.appendChild(lpBlock(b,i,false,redraw));});
+  day.appendChild(col);
+  box.appendChild(day);
+  var hint=el("div","lp-hint");
+  hint.appendChild(el("span",null,"Tap a block to switch it"));
+  var ks=el("span");ks.style.display="flex";ks.style.gap="12px";ks.appendChild(lpKeys());hint.appendChild(ks);
+  box.appendChild(hint);
+  return box;
+}
+/* On its side, on the pine band (hero B). */
+function demoStrip(){
+  var wrap=el("div","lp-strip"),sc=lpScore();
+  var r=el("div");r.innerHTML=ringSVG(sc.p,112);
+  wrap.appendChild(r.firstChild);
+  var tw=el("div","lp-track-w");
+  var track=el("div","lp-track"+(lpPlayed?"":" play"));lpPlayed=true;
+  var redraw=function(){wrap.replaceWith(demoStrip());};
+  lpDemo.forEach(function(b,i){track.appendChild(lpBlock(b,i,true,redraw));});
+  tw.appendChild(track);
+  tw.appendChild(lpHours("lp-ticks",true));
+  wrap.appendChild(tw);
+  return wrap;
+}
+
 function dayPreview(){
   var box=el("div","lp-show");
   var head=el("div","lp-show-head");
@@ -1813,7 +2082,7 @@ function dayPreview(){
   head.appendChild(el("span","lp-date","6am – 11pm"));
   box.appendChild(head);
 
-  var g=el("div","lp-two"),SPAN=1020,TOP=360;
+  var g=el("div","lp-two");
   g.appendChild(el("div"));
   LP_DAY.forEach(function(d){
     var h=el("div","lp-head");
@@ -1825,42 +2094,174 @@ function dayPreview(){
     h.appendChild(pct);
     g.appendChild(h);
   });
-
-  var hrs=el("div","lp-hrs");
-  [6,9,12,15,18,21].forEach(function(h){
-    var sp=el("span",null,(h>12?h-12:h)+(h<12?"am":"pm"));
-    sp.style.top=((h*60-TOP)/SPAN*100)+"%";
-    hrs.appendChild(sp);
-  });
-  g.appendChild(hrs);
+  g.appendChild(lpHours("lp-hrs",false));
   LP_DAY.forEach(function(d){
     var col=el("div","lp-col");
     d[2].forEach(function(b){
       var e=el("div","lp-ev "+b[2]);
-      e.style.top=((b[0]-TOP)/SPAN*100)+"%";
-      e.style.height=((b[1]-b[0])/SPAN*100)+"%";
+      e.style.top=((b[0]-LP_TOP)/LP_SPAN*100)+"%";
+      e.style.height=((b[1]-b[0])/LP_SPAN*100)+"%";
       if(b[1]-b[0]>=40)e.appendChild(el("b",null,b[3]));
       col.appendChild(e);
     });
     g.appendChild(col);
   });
-
   g.appendChild(el("div"));
   LP_DAY.forEach(function(d){g.appendChild(el("div","lp-mins",d[3]));});
   box.appendChild(g);
-
-  var leg=el("div","lp-legend");
-  [["signal","var(--signal)"],["noise","var(--noise)"]].forEach(function(k){
-    var w=el("span","key");
-    var sw=el("span","swatch");sw.style.background=k[1];sw.style.borderColor="transparent";
-    w.appendChild(sw);w.appendChild(document.createTextNode(k[0]));
-    leg.appendChild(w);
-  });
+  var leg=el("div","lp-legend");leg.appendChild(lpKeys());
   box.appendChild(leg);
   return box;
 }
 
+function lpHero(){
+  var kind=lpPick.hero,h=el("h2","lp-h",LP_LINES[lpPick.line]),sub=el("p","lp-sub",LP_SUB),s;
+  if(kind==="b"){
+    s=el("section","lp-band lp-hero-b");
+    s.appendChild(h);s.appendChild(sub);s.appendChild(lpActs());
+    s.appendChild(demoStrip());
+    s.appendChild(el("div","lp-hint","Tap a block to switch it between signal and noise"));
+    return s;
+  }
+  if(kind==="c"){
+    s=el("section","lp-hero-c");
+    var top=el("div","lp-top"),l=el("div"),r=el("div");
+    l.appendChild(h);r.appendChild(sub);r.appendChild(lpActs());
+    top.appendChild(l);top.appendChild(r);
+    s.appendChild(top);s.appendChild(dayPreview());
+    return s;
+  }
+  s=el("section","lp-hero-a");
+  var say=el("div");
+  say.appendChild(h);say.appendChild(sub);say.appendChild(lpActs());
+  say.appendChild(el("p","lp-note","Free. A username and a password is all it takes."));
+  s.appendChild(say);s.appendChild(demoCard());
+  return s;
+}
 
+function noteHTML(title,body,when){
+  return '<div class="fg-note">'+LP_TILE+"<div><b>"+title+"</b><span>"+body+"</span></div><time>"+when+"</time></div>";
+}
+var LP_FIGS={
+  score:'<div><div class="fg-card"><div class="fg-t">Where Tuesday went</div>'+
+    '<div class="fg-bar"><span>Deep work</span><i style="width:100%"></i><em>3h 15m</em></div>'+
+    '<div class="fg-bar"><span>Essay</span><i style="width:77%"></i><em>2h 30m</em></div>'+
+    '<div class="fg-bar"><span>Problem sets</span><i style="width:54%"></i><em>1h 45m</em></div>'+
+    '<div class="fg-bar n"><span>Scrolling</span><i style="width:44%"></i><em>1h 25m</em></div>'+
+    '<div class="fg-bar n"><span>YouTube</span><i style="width:23%"></i><em>45m</em></div></div></div>',
+  tasks:'<div><div class="fg-card"><div class="fg-t"><span class="dot" style="background:var(--signal)"></span>Chemistry</div>'+
+    '<div class="fg-task"><u></u><span>Titration lab report</span><em class="fg-due hot">Today</em></div>'+
+    '<div class="fg-task"><u></u><span>Review for the quiz</span><em class="fg-due">Thu</em></div>'+
+    '<div class="fg-task done"><u>✓</u><span>Prelab: reaction rates</span></div>'+
+    '<div class="fg-add">Add a task…</div></div></div>',
+  friend:"<div>"+noteHTML("pal's at 82% today","You're at 54%. Lock in.","now")+
+    '<div class="fg-card" style="margin-top:14px"><div class="fg-t">This week</div><div class="fg-week">'+
+    [[62,48],[71,80],[55,74],[78,47],[66,82],[40,58],[54,82]].map(function(d){return '<div><i style="height:'+d[0]+'%"></i><i style="height:'+d[1]+'%"></i></div>';}).join("")+
+    '</div><div class="fg-days"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>'+
+    '<div class="fg-leg"><span><span class="dot" style="background:var(--me)"></span>you</span><span><span class="dot" style="background:var(--them)"></span>pal</span></div></div></div>'
+};
+function lpRows(){
+  var s=el("section","lp-sec");
+  s.appendChild(el("h3",null,"A score for the day, a list for tomorrow, and a friend who can see both."));
+  var rows=el("div","lp-rows");
+  [["Every block is signal or noise","Drag across your day to mark what was worth it and what wasn't. Add a label, and kyme shows where the hours went and which ones you tend to lose.","score"],
+   ["One list for everything you owe","Tasks sit in groups with due dates. What's due or pinned rises to the top, so the next thing to do is always in view.","tasks"],
+   ["A friend keeps the number honest","Add a friend and your days sit side by side. When they pull well ahead, you hear about it. Poke them when it's the other way round.","friend"]
+  ].forEach(function(r){
+    var row=el("div","lp-row"),t=el("div");
+    t.appendChild(el("h4",null,r[0]));t.appendChild(el("p",null,r[1]));
+    var fig=el("div","lp-fig");fig.innerHTML=LP_FIGS[r[2]];
+    row.appendChild(t);row.appendChild(fig);rows.appendChild(row);
+  });
+  s.appendChild(rows);
+  return s;
+}
+function lpDay(){
+  var s=el("section","lp-sec");
+  s.appendChild(el("h3",null,"A day with kyme"));
+  s.appendChild(el("p","lp-lede","It stays out of the way until there's something worth saying."));
+  var tl=el("div","lp-tl");
+  [["8:00 am","Start with what's due","Overdue, due today and pinned, in one notification.",noteHTML("3 tasks for today","Lab report (overdue), Essay outline, Read ch. 5","8:00")],
+   ["All day","Score as you go, or all at once","Five-minute blocks, signal or noise, with a label if you want one.",'<div class="lp-mini"><i style="left:3%;width:9%"></i><i class="n" style="left:13%;width:5%"></i><i style="left:20%;width:24%"></i><i class="n" style="left:46%;width:6%"></i><i style="left:54%;width:19%"></i><i class="n" style="left:75%;width:7%"></i><i style="left:84%;width:13%"></i></div>'],
+   ["3:40 pm","Hear when a friend pulls ahead","Only when they're having a good day and you're well behind.",noteHTML("pal's at 82% today","You're at 54%. Lock in.","3:40")],
+   ["9:30 pm","A nudge if you forgot","At the time you choose, and only if today isn't scored.",noteHTML("Score your day","You haven't scored today. pal's at 71%.","9:30")],
+   ["Sunday","See the week","Your week against the last one, and against your friend's.",noteHTML("Your week","68% signal (+4 vs last week). pal: 63%.","6:00")]
+  ].forEach(function(r){
+    tl.appendChild(el("time",null,r[0]));
+    var st=el("div","lp-stop");
+    st.appendChild(el("h4",null,r[1]));st.appendChild(el("p",null,r[2]));
+    var f=el("div");f.innerHTML=r[3];st.appendChild(f.firstChild);
+    tl.appendChild(st);
+  });
+  s.appendChild(tl);
+  return s;
+}
+function lpAlso(){
+  var s=el("section","lp-also");
+  [["Lives on your home screen","Add kyme from your phone's browser and it opens like any other app. Nothing to install."],
+   ["Speaks up only when it matters","Six kinds of notification, each with its own switch, and none outside your day."],
+   ["Works with Claude","Connect it and ask how your week went, or add tasks by chat."]
+  ].forEach(function(c){var d=el("div");d.appendChild(el("h4",null,c[0]));d.appendChild(el("p",null,c[1]));s.appendChild(d);});
+  return s;
+}
+function lpEnd(){
+  var s,b=el("button","lp-btn","Create account");b.onclick=function(){openAuth("register");};
+  var acts=el("div","lp-acts");acts.appendChild(b);
+  if(lpPick.end==="b"){
+    s=el("section","lp-end-b");
+    s.appendChild(el("h3",null,"How was today, really?"));
+    s.appendChild(acts);
+    return s;
+  }
+  s=el("section","lp-band lp-end-a");
+  s.appendChild(el("h3",null,"How was today, really?"));
+  s.appendChild(el("p",null,"Score it in two minutes. It's free."));
+  s.appendChild(acts);
+  return s;
+}
+function lpLabBar(){
+  var bar=el("div","lp-lab");
+  [["hero","Hero"],["line","Headline"],["mid","Middle"],["end","Ending"]].forEach(function(g){
+    var d=el("div");d.appendChild(el("span",null,g[1]));
+    LP_OPTS[g[0]].forEach(function(o){
+      var b=el("button",null,o[1]);b.setAttribute("aria-pressed",String(lpPick[g[0]]===o[0]));
+      b.onclick=function(){
+        lpPick[g[0]]=o[0];
+        try{localStorage.setItem("kyme.lab",JSON.stringify(lpPick));}catch(e){}
+        var y=window.scrollY;render();window.scrollTo(0,y);
+      };
+      d.appendChild(b);
+    });
+    bar.appendChild(d);
+  });
+  var x=el("button",null,"Hide");x.onclick=function(){lpLab=false;try{localStorage.removeItem("kyme.lab.on");}catch(e){}render();};
+  bar.appendChild(x);
+  return bar;
+}
+
+function authView(){
+  var wrap=el("div","lp-page");
+  wrap.appendChild(lpHero());
+  wrap.appendChild(lpPick.mid==="day"?lpDay():lpRows());
+  wrap.appendChild(lpAlso());
+  wrap.appendChild(lpEnd());
+  var foot=el("footer","lp-foot");
+  var lg=document.querySelector(".brand-h .logo");
+  if(lg)foot.appendChild(lg.cloneNode(true));
+  foot.appendChild(el("span",null,"Signal over noise."));
+  wrap.appendChild(foot);
+  if(lpLab)wrap.appendChild(lpLabBar());
+  if(authOpen){
+    var m=el("div","lp-modal");m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");m.setAttribute("aria-label",authMode==="register"?"Create account":"Sign in");
+    m.onmousedown=function(e){if(e.target===m)closeAuth();};
+    var card=authCard();
+    var x=el("button","lp-x","×");x.type="button";x.setAttribute("aria-label","Close");x.onclick=closeAuth;
+    card.appendChild(x);
+    m.appendChild(card);
+    wrap.appendChild(m);
+  }
+  return wrap;
+}
 
 
 function authCard(){
@@ -1890,7 +2291,7 @@ function authCard(){
     if(reg&&pw!==f.querySelector("#au-pass2").value){err.textContent="The passwords don't match.";return;}
     go.disabled=true;go.textContent=reg?"Creating…":"Signing in…";err.textContent="";
     api("POST",reg?"register":"login",{username:u,password:pw}).then(function(res){
-      authError="";signedIn(res.me);
+      authError="";authOpen=false;signedIn(res.me);
     },function(e){
       go.disabled=false;go.textContent=reg?"Create account":"Sign in";
       err.textContent=AUTH_ERRORS[e]||"Something went wrong ("+e+"). Try again.";
