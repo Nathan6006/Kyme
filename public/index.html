@@ -4648,16 +4648,8 @@ function trackCard(){
       var lk=el("button","trk-link","Show the timer on my lock screen");
       lk.onclick=function(){swReg().catch(function(){});Notification.requestPermission().then(function(p){if(p==="granted")runNotify();render();});};
       c.appendChild(lk);
-    }else if("Notification" in window&&"serviceWorker" in navigator){
-      /* Already decided: say which way, so a missing link is not a mystery. */
-      var on=Notification.permission==="granted";
-      var note=el("div","trk-note",on?"A timer notification is on your lock screen":"Notifications are off for kyme, so nothing shows on the lock screen");
-      if(on){
-        var again=el("button","trk-link","Send it again");
-        again.onclick=function(){runNotify();toast("Sent. Lock the phone to see it.");};
-        note.appendChild(document.createTextNode(" · "));note.appendChild(again);
-      }
-      c.appendChild(note);
+    }else if("Notification" in window&&Notification.permission==="denied"){
+      c.appendChild(el("div","trk-note","Notifications are off for kyme, so nothing shows on the lock screen"));
     }
     return c;
   }
