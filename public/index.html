@@ -540,11 +540,6 @@ textarea:focus{border-color:var(--line-2);background:var(--panel);outline:none}
   .evt .del,.evt .split{display:none!important}
   .edit .evt .grip{display:none}
 }
-  .edit .evt.sel .grip{height:30px}
-  .edit .evt.sel .grip.top{top:-15px}.edit .evt.sel .grip.bot{bottom:-15px}
-  .edit .evt.sel .grip::after{content:"";position:absolute;width:12px;height:12px;border-radius:50%;background:var(--panel);border:2.5px solid currentColor;top:50%;transform:translateY(-50%)}
-  .edit .evt.sel .grip.top::after{left:14px}.edit .evt.sel .grip.bot::after{right:14px}
-}
 .dragtip{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:60;background:var(--ink);color:var(--bg);font-family:var(--f-mono);font-size:13px;padding:6px 12px;border-radius:999px;box-shadow:var(--shadow);pointer-events:none}
 .selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));z-index:30;width:min(540px,calc(100vw - 16px));background:var(--panel);border:1px solid var(--line-2);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:flex;flex-direction:column;gap:8px}
 body:has(.selbar){padding-bottom:140px}
