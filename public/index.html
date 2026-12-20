@@ -569,6 +569,37 @@ body:has(.areamenu) .selbar,body:has(.dragtip) .selbar{display:none}
 .edit .evt{cursor:grab}
 .day.dragging .evt{cursor:grabbing}
 .evt.sel{box-shadow:0 0 0 2px var(--panel),0 0 0 3.5px var(--ink);z-index:2}
+.evt.s{--c:var(--signal)}.evt.n{--c:var(--noise)}
+.evt{transition:background-color .16s,box-shadow .16s}
+.evt.sel{background:color-mix(in srgb,var(--c) 32%,var(--panel));box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent),0 12px 26px -10px rgba(0,0,0,.5);left:1px;right:3px}
+/* Label menu: one tidy column; likely labels first, number keys pick. */
+.areamenu{--c:var(--signal)}.areamenu.noise{--c:var(--noise)}
+.areamenu{width:300px;padding:8px}
+.am-head{align-items:center;padding:4px 6px 8px}
+.am-head b{font-family:var(--f-disp);font-size:15px;flex:1}
+.am-in{margin:0 0 6px;border-radius:10px;padding:8px 11px}
+.duemenu .am-det{border-top:0;margin-top:2px;padding:0;align-items:stretch}
+.duemenu .am-x{align-self:center}
+.am-det>span{display:none}
+.am-det .am-in{background:none;border-style:dashed;margin:0}
+.areamenu.sheet{width:auto;border-radius:22px 22px 0 0;padding:8px 14px calc(14px + env(safe-area-inset-bottom));animation:am-up .26s cubic-bezier(.2,.9,.3,1.08) both}
+.areamenu.sheet::before{content:"";align-self:center;width:36px;height:4px;border-radius:2px;background:var(--line-2);margin:0 0 6px}
+@keyframes am-up{from{transform:translateY(40px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.areamenu.sheet{animation:none}}
+.am-list{max-height:236px;margin-bottom:6px}
+.am-opt+.am-opt{box-shadow:0 -1px 0 var(--line)}
+.am-opt{border-radius:0}
+.am-opt .am-name{padding:9px 6px;align-items:center}
+.areamenu.sheet .am-opt .am-name{min-height:46px}
+.areamenu.sheet .am-opt .am-name span{font-size:16px}
+.am-opt.cur .am-name span::after{content:"  ✓"}
+.am-sec{font-size:11.5px;color:var(--ink-3);padding:6px 6px 2px}
+.am-sec~.am-sec{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
+.am-sec+.am-opt{box-shadow:none}
+.am-opt .am-name kbd{flex:none;width:17px;height:17px;display:grid;place-items:center;border:1px solid var(--line-2);border-radius:5px;font-family:var(--f-mono);font-size:10.5px;color:var(--ink-3);margin-right:9px}
+.am-opt .am-name{justify-content:flex-start}
+.am-opt .am-name span{flex:1}
+@media (pointer:coarse){.am-opt .am-name kbd{display:none}}
 .evt:focus{outline:none}
 .evt .del{display:none;position:absolute;top:50%;right:4px;transform:translateY(-50%);width:20px;height:20px;border:0;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px;line-height:1;cursor:pointer;padding:0;z-index:3}
 .evt.sel .del{display:grid;place-items:center}
@@ -5157,6 +5188,23 @@ function removedLabels(person,kind){return labelList(person,kind).filter(functio
 function sortedAreas(person,kind){
   return liveLabels(person,kind).sort(function(a,b){return b.uses-a.uses||a.name.localeCompare(b.name);});
 }
+/* The labels this stretch most likely is: what you were just doing, then what
+   you usually do at this hour (last four weeks). At most three. */
+function likelyLabels(date,person,r,kind){
+  var score={},mid=(r.a+r.b)/2,i,d,runs;
+  runs=runsOf(combined(getEntry(date,person)));
+  var prev=null;
+  runs.forEach(function(x){if(x.b<=r.a&&kindOf(x.v)===kind&&areaOf(x.v))prev=x;});
+  if(prev&&r.a-prev.b<=PER_HOUR*2)score[areaOf(prev.v)]=4;
+  for(i=1;i<=28;i++){
+    d=getEntry(shift(date,-i),person);if(!d)continue;
+    runsOf(combined(d)).forEach(function(x){
+      var n=areaOf(x.v);if(!n||kindOf(x.v)!==kind)return;
+      if(x.a<=mid+PER_HOUR&&x.b>=mid-PER_HOUR)score[n]=(score[n]||0)+1;
+    });
+  }
+  return Object.keys(score).filter(function(n){return score[n]>=2;}).sort(function(a,b){return score[b]-score[a]||a.localeCompare(b);}).slice(0,3);
+}
 function useArea(person,name,kind){
   var list=labelList(person,kind),low=name.toLowerCase();
   for(var i=0;i<list.length;i++)if(list[i].name.toLowerCase()===low){
@@ -5216,11 +5264,16 @@ function closeAreaMenu(quiet){
   if(!areaMenu)return;
   var m=areaMenu;areaMenu=null;
   m.el.remove();
+  if(m.pad)document.body.style.paddingBottom="";
   document.removeEventListener("pointerdown",m.away,true);
   if(m.vvFix&&window.visualViewport){window.visualViewport.removeEventListener("resize",m.vvFix);window.visualViewport.removeEventListener("scroll",m.vvFix);}
   if(m.changed&&!quiet)render();
 }
 
+var lastPtr=null;
+["pointerdown","pointermove","pointerup"].forEach(function(t){
+  document.addEventListener(t,function(ev){if(ev.pointerType==="mouse")lastPtr={x:ev.clientX,y:ev.clientY,t:Date.now()};},true);
+});
 function openAreaMenu(date,person,slot,toDetails){
   closeAreaMenu(true);
   if(person!==state.me)return;
@@ -5246,7 +5299,7 @@ function openAreaMenu(date,person,slot,toDetails){
   dl.appendChild(el("span",null,"Details"));
   var det=document.createElement("input");
   det.type="text";det.maxLength=200;det.autocomplete="off";det.className="am-in";
-  det.placeholder="Optional — e.g. history essay";
+  det.placeholder="Add a note, e.g. history essay";
   var rid=parseV(r.v).id,en0=getEntry(date,person);
   det.value=rid&&en0&&en0.notes&&en0.notes[rid]||"";
   dl.appendChild(det);
@@ -5256,16 +5309,27 @@ function openAreaMenu(date,person,slot,toDetails){
     else if(ev.key==="Escape"){ev.preventDefault();ev.stopPropagation();closeAreaMenu();}
   };
 
+  var likely=likelyLabels(date,person,r,kind);
   function pick(name){closeAreaMenu(true);tagRun(date,person,slot,name);}
   function light(){opts.forEach(function(o,i){o.el.classList.toggle("hi",i===hi);});}
   function draw(){
     var q=inp.value.trim(),low=q.toLowerCase(),exact=false;
     list.innerHTML="";opts=[];
-    sortedAreas(person,kind).forEach(function(a){
+    var all=sortedAreas(person,kind),top=[];
+    if(!low){
+      var byName={};all.forEach(function(a){byName[a.name]=a;});
+      top=likely.map(function(n){return byName[n];}).filter(Boolean);
+      if(top.length&&top.length<all.length)all=top.concat(all.filter(function(a){return top.indexOf(a)<0;}));
+      else top=[];
+    }
+    all.forEach(function(a,ai){
+      if(top.length&&ai===0)list.appendChild(el("div","am-sec","Likely"));
+      if(top.length&&ai===top.length)list.appendChild(el("div","am-sec","All"));
       if(low&&a.name.toLowerCase().indexOf(low)<0)return;
       if(a.name.toLowerCase()===low)exact=true;
       var row=el("div","am-opt"+(a.name===current?" cur":""));row.setAttribute("role","option");
       var b=el("button","am-name");
+      if(!low&&opts.length<9)b.appendChild(el("kbd",null,String(opts.length+1)));
       b.appendChild(el("span",null,a.name));
       b.appendChild(el("i",null,String(a.uses)));
       b.onclick=function(){pick(a.name);};
@@ -5322,6 +5386,7 @@ function openAreaMenu(date,person,slot,toDetails){
     if(ev.key==="ArrowDown"){ev.preventDefault();if(opts.length){hi=(hi+1)%opts.length;light();}}
     else if(ev.key==="ArrowUp"){ev.preventDefault();if(opts.length){hi=(hi-1+opts.length)%opts.length;light();}}
     else if(ev.key==="Enter"){ev.preventDefault();if(opts[hi])pick(opts[hi].name);}
+    else if(/^[1-9]$/.test(ev.key)&&!inp.value&&opts[+ev.key-1]){ev.preventDefault();ev.stopPropagation();pick(opts[+ev.key-1].name);}
     else if(ev.key==="Escape"){ev.preventDefault();ev.stopPropagation();closeAreaMenu();if(anchor.isConnected)anchor.focus({preventScroll:true});}
   };
   draw();
@@ -5337,12 +5402,23 @@ function openAreaMenu(date,person,slot,toDetails){
       vvFix=function(){m.style.bottom=Math.max(0,window.innerHeight-vv.height-vv.offsetTop)+"px";};
       vv.addEventListener("resize",vvFix);vv.addEventListener("scroll",vvFix);vvFix();
     }
+    /* Keep the block being labelled in sight above the sheet. */
+    /* Room under the page so even the day's last block can scroll clear. */
+    document.body.style.paddingBottom=m.offsetHeight+"px";
+    setTimeout(function(){
+      if(!areaMenu||areaMenu.el!==m||!anchor.isConnected)return;
+      var br=anchor.getBoundingClientRect(),room=m.getBoundingClientRect().top-12;
+      if(br.bottom>room)window.scrollBy({top:br.bottom-room,behavior:"smooth"});
+    },80);
   }else{
-    var ar=anchor.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;
-    var left=ar.right+8;
-    if(left+w>window.innerWidth-8)left=Math.max(8,Math.min(window.innerWidth-w-8,ar.left));
-    var top=left>=ar.right?ar.top:ar.bottom+6;
-    if(top+h>window.innerHeight-8)top=Math.max(8,left>=ar.right?window.innerHeight-h-8:ar.top-h-6);
+    /* Right where the hand is: by the cursor if it just clicked, else under
+       the block's label chip. */
+    var chip=anchor.querySelector(".lab"),cr=(chip||anchor).getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;
+    var fresh=lastPtr&&Date.now()-lastPtr.t<900;
+    var left=fresh?lastPtr.x+10:cr.left,top=fresh?lastPtr.y+12:cr.bottom+6;
+    left=Math.max(8,Math.min(window.innerWidth-w-8,left));
+    /* No room below: slide up just enough, staying beside the cursor. */
+    if(top+h>window.innerHeight-8)top=Math.max(8,window.innerHeight-h-8);
     m.style.left=(left+window.scrollX)+"px";m.style.top=(top+window.scrollY)+"px";
   }
 
@@ -5353,7 +5429,7 @@ function openAreaMenu(date,person,slot,toDetails){
     closeAreaMenu(true);
     if(changed)setTimeout(softRender,0);
   };
-  areaMenu={el:m,away:away,vvFix:vvFix};
+  areaMenu={el:m,away:away,vvFix:vvFix,pad:m.classList.contains("sheet")};
   setTimeout(function(){
     if(areaMenu&&areaMenu.el===m)document.addEventListener("pointerdown",away,true);
   },0);
