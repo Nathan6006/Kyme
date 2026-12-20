@@ -632,6 +632,8 @@ body:has(.selbar) .fab,body:has(.sheet) .fab,body:has(.areamenu) .fab,.panes[dat
 .sb-time span{font-family:var(--f-mono);font-size:12px;color:var(--ink-3)}
 .sb-time i{margin-left:auto;font-style:normal;font-size:13px;font-weight:600;color:var(--ink-2);text-decoration:underline;text-underline-offset:2px}
 .trk-start{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.trk-note{font-size:12.5px;color:var(--ink-3)}
+.trk-note .trk-link{font-size:inherit}
 .trk-link{align-self:flex-start;border:0;background:none;padding:0;font:inherit;font-size:12.5px;color:var(--ink-3);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .trk.on{--k:var(--signal);border-color:color-mix(in srgb,var(--k) 45%,transparent);background:color-mix(in srgb,var(--k) 9%,var(--panel))}
 .trk.on.n{--k:var(--noise)}
@@ -4646,6 +4648,16 @@ function trackCard(){
       var lk=el("button","trk-link","Show the timer on my lock screen");
       lk.onclick=function(){swReg().catch(function(){});Notification.requestPermission().then(function(p){if(p==="granted")runNotify();render();});};
       c.appendChild(lk);
+    }else if("Notification" in window&&"serviceWorker" in navigator){
+      /* Already decided: say which way, so a missing link is not a mystery. */
+      var on=Notification.permission==="granted";
+      var note=el("div","trk-note",on?"A timer notification is on your lock screen":"Notifications are off for kyme, so nothing shows on the lock screen");
+      if(on){
+        var again=el("button","trk-link","Send it again");
+        again.onclick=function(){runNotify();toast("Sent. Lock the phone to see it.");};
+        note.appendChild(document.createTextNode(" · "));note.appendChild(again);
+      }
+      c.appendChild(note);
     }
     return c;
   }
