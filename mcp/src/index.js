@@ -25,9 +25,9 @@ import { runSchedule } from "../../shared/notify.js";
 
 /* ---------------- days ---------------- */
 
-const QUIPS = [[90, "im fucking tuff as shit"], [80, "lowk mog"], [73, "pretty good"], [67, "ok ig"],
-  [60, "moderately useless but recoverable"], [50, "pretty useless stop gooning"],
-  [30, "useless and a chud"], [0, "chud w/ no purpose to exist"]];
+const QUIPS = [[90, "tuff as shit"], [80, "lowk mog"], [73, "good"], [67, "okay"],
+  [60, "lock in"], [50, "fried"],
+  [30, "useless"], [0, "chud"]];
 const quip = (p) => (p == null ? "" : (QUIPS.find((q) => p >= q[0]) || [0, ""])[1]);
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

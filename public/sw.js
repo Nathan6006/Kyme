@@ -17,7 +17,9 @@ self.addEventListener("push", (e) => {
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin).href;
+  /* The timer notification's "Stop and mark" button opens the app with run=stop. */
+  const path = e.action === "stop" ? "/?view=score&run=stop" : (e.notification.data && e.notification.data.url) || "/";
+  const url = new URL(path, self.location.origin).href;
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const w of wins) {

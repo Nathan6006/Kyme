@@ -63,6 +63,8 @@ export async function getSocial(env, name) {
    worked out away from the page (the connector). */
 export const DEFAULT_DAY = { start: 5, end: 5 };
 export const hour = (v) => (Number.isInteger(v) && v >= 0 && v <= 23 ? v : null);
+/* The signal share (1-99) at which a day turns from red to green. Unset: 67. */
+export const goodPct = (v) => (Number.isInteger(v) && v >= 1 && v <= 99 ? v : null);
 export function validTz(tz) {
   if (typeof tz !== "string" || !tz || tz.length > 64) return "";
   try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return tz; } catch { return ""; }
@@ -73,6 +75,7 @@ export async function getPrefs(env, name) {
   return {
     day: hour(d.start) == null || hour(d.end) == null ? { ...DEFAULT_DAY } : { start: d.start, end: d.end },
     ...(validTz(p.tz) ? { tz: p.tz } : {}),
+    ...(goodPct(p.good) ? { good: p.good } : {}),
   };
 }
 

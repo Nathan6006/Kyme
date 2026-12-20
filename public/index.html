@@ -536,9 +536,10 @@ textarea:focus{border-color:var(--line-2);background:var(--panel);outline:none}
 .day-col.armed{touch-action:none}
 .edit .evt.sel{touch-action:none}
 @media (pointer:coarse){
-  .day{--hh:61px}
+  .day{--hh:30px}
   .evt .del,.evt .split{display:none!important}
-  .edit .evt.sel{overflow:visible}
+  .edit .evt .grip{display:none}
+}
   .edit .evt.sel .grip{height:30px}
   .edit .evt.sel .grip.top{top:-15px}.edit .evt.sel .grip.bot{bottom:-15px}
   .edit .evt.sel .grip::after{content:"";position:absolute;width:12px;height:12px;border-radius:50%;background:var(--panel);border:2.5px solid currentColor;top:50%;transform:translateY(-50%)}
@@ -595,6 +596,161 @@ body:has(.areamenu) .selbar,body:has(.dragtip) .selbar{display:none}
 .evt .grip{position:absolute;left:0;right:0;height:7px;cursor:ns-resize}
 .evt .grip.top{top:0}.evt .grip.bot{bottom:0}
 .evt.tiny{padding:0}.evt.tiny>b,.evt.tiny>.when{display:none}.evt.tiny .grip{height:3px}
+/* ---- tracker: start/stop and "since last mark", above today's column ---- */
+.trk{border:1px solid var(--line);border-radius:14px;background:var(--panel-2);padding:12px;display:flex;flex-direction:column;gap:10px}
+/* Glass pills. Signal is green and noise orange, each lit from above with a
+   soft edge, like the tab bar's glass; the rest are clear glass. Start
+   carries the kyme mark: the ring lit for signal, the dot lit for noise. */
+.trk-b{--c:var(--ink);position:relative;height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.8);backdrop-filter:blur(18px) saturate(1.8);color:var(--ink);font:inherit;font-family:var(--f-disp);font-size:14.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:9px;white-space:nowrap;box-shadow:0 6px 16px -12px rgba(20,24,22,.35);transition:transform .16s cubic-bezier(.2,.9,.3,1.2),filter .15s,box-shadow .2s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.trk-b:hover{filter:brightness(1.05)}
+.trk-b:active{transform:scale(.96)}
+.trk-b:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.trk-b.quiet{font-weight:600;color:var(--ink-2)}
+.trk-b.s{--c:var(--signal)}.trk-b.n{--c:var(--noise)}.trk-b.stop{--c:var(--k)}
+.trk-b.s,.trk-b.n,.trk-b.stop{--d:color-mix(in srgb,var(--c) 80%,#101a16);color:rgba(255,255,255,.94);border-color:transparent;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--d) 93%,#fff) 0%,var(--d) 50%,color-mix(in srgb,var(--d) 90%,#000) 100%);
+  box-shadow:inset 0 -6px 12px -8px rgba(0,0,0,.25),0 8px 18px -14px var(--d)}
+.trk-acts .trk-b.s,.trk-acts .trk-b.n{color:var(--c);border-color:color-mix(in srgb,var(--c) 35%,transparent);background:color-mix(in srgb,var(--c) 10%,var(--glass));box-shadow:none}
+.trk-b .gl{width:26px;height:26px;flex:none;border-radius:50%;background:rgba(255,255,255,.16);padding:5px;overflow:visible;transition:transform .5s cubic-bezier(.2,.9,.3,1.2)}
+.trk-b .gl path{fill:none;stroke-width:24;stroke-linecap:round;stroke:rgba(255,255,255,.35)}
+.trk-b .gl circle{fill:rgba(255,255,255,.35)}
+.trk-b.s .gl path{stroke:rgba(255,255,255,.92)}
+.trk-b.n .gl circle{fill:rgba(255,255,255,.92)}
+.trk-b:hover .gl,.trk-b:active .gl{transform:rotate(90deg)}
+.trk-b .sq{width:10px;height:10px;border-radius:3px;background:#fff;flex:none}
+.trk-start .trk-b,.trk-b.stop{height:48px;font-size:15px}
+.trk:not(.on){border:0;background:none;padding:0}
+/* Phone: one floating button adds a block, wherever the day is scrolled. */
+.fab{position:fixed;z-index:34;right:16px;bottom:calc(84px + max(8px,calc(env(safe-area-inset-bottom,0px) - 12px)));height:52px;padding:0 20px 0 8px;border-radius:26px;border:0;background:var(--ink);color:var(--bg);font:inherit;font-family:var(--f-disp);font-size:15.5px;font-weight:700;display:flex;align-items:center;gap:10px;cursor:pointer;box-shadow:0 10px 28px -10px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.18);transition:transform .28s cubic-bezier(.2,.9,.3,1.2),opacity .2s;-webkit-tap-highlight-color:transparent;animation:fab-in .45s .15s cubic-bezier(.2,.9,.3,1.25) both}
+.fab-i{width:36px;height:36px;border-radius:50%;background:#7BE6BF;color:#0A3029;display:grid;place-items:center;transition:transform .3s cubic-bezier(.2,.9,.3,1.3)}
+.fab-i svg{width:15px;height:15px}
+.fab:active{transform:scale(.94)}.fab:active .fab-i{transform:rotate(90deg)}
+@keyframes fab-in{from{opacity:0;transform:translateY(16px) scale(.8)}}
+body:has(.selbar) .fab,body:has(.sheet) .fab,body:has(.areamenu) .fab,.panes[data-show=them]~.fab{transform:scale(.7);opacity:0;pointer-events:none}
+.sb-time{display:flex;align-items:center;gap:10px;width:100%;height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--ink);font:inherit;cursor:pointer}
+.sb-time b{font-family:var(--f-mono);font-size:14.5px;font-weight:600;letter-spacing:-.03em}
+.sb-time span{font-family:var(--f-mono);font-size:12px;color:var(--ink-3)}
+.sb-time i{margin-left:auto;font-style:normal;font-size:13px;font-weight:600;color:var(--ink-2);text-decoration:underline;text-underline-offset:2px}
+.trk-start{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.trk-link{align-self:flex-start;border:0;background:none;padding:0;font:inherit;font-size:12.5px;color:var(--ink-3);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.trk.on{--k:var(--signal);border-color:color-mix(in srgb,var(--k) 45%,transparent);background:color-mix(in srgb,var(--k) 9%,var(--panel))}
+.trk.on.n{--k:var(--noise)}
+.trk-live{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--k);font-weight:600}
+.trk-live i{width:9px;height:9px;border-radius:50%;background:var(--k);animation:trk-pulse 1.6s ease-in-out infinite}
+.trk-live span{font-weight:400;color:var(--ink-2)}
+.trk-clock{font-family:var(--f-mono);font-size:46px;line-height:1;font-weight:600;letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.trk-clock em{font-style:normal;opacity:.45}
+.trk-acts{display:flex;gap:8px;flex-wrap:wrap}
+.trk-acts .stop{flex:1;min-width:150px}
+.trk-acts{align-items:flex-end}
+@keyframes trk-pulse{50%{opacity:.35;transform:scale(.8)}}
+/* The logo's ring as the timer's face: the arc fills once a minute and the
+   dot rides its tip. --d starts it at the right second. */
+.trk-head{display:flex;align-items:center;gap:14px}
+.trk-meta{display:flex;flex-direction:column;gap:5px;min-width:0}
+.trk-ring{width:66px;height:66px;flex:none;overflow:visible}
+.trk-ring circle{fill:none;stroke-width:17}
+.trk-ring .tr-track{stroke:color-mix(in srgb,var(--k) 20%,transparent)}
+.trk-ring .tr-arc{stroke:var(--k);stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:tr-fill 60s linear infinite;animation-delay:var(--d,0s)}
+.trk-ring .tr-orb{transform-origin:60px 60px;animation:tr-orbit 60s linear infinite;animation-delay:var(--d,0s)}
+.trk-ring .tr-dot{fill:var(--logo-dot);stroke:var(--panel);stroke-width:4}
+.trk.n .trk-ring .tr-dot{fill:var(--logo-ring)}
+@keyframes tr-fill{to{stroke-dashoffset:0}}
+@keyframes tr-orbit{to{transform:rotate(360deg)}}
+/* Start, stop and switch: the card and its parts arrive, they don't blink. */
+.trk.enter{animation:trk-in .38s cubic-bezier(.2,.9,.3,1.15) both}
+.trk.enter .trk-ring{animation:trk-spin .7s cubic-bezier(.2,.8,.2,1) both}
+.trk.enter .trk-meta{animation:trk-rise .4s .06s cubic-bezier(.2,.8,.2,1) both}
+.trk.enter .trk-acts,.trk.enter .trk-start{animation:trk-rise .4s .12s cubic-bezier(.2,.8,.2,1) both}
+@keyframes trk-in{from{opacity:0;transform:scale(.96)}}
+@keyframes trk-rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes trk-spin{from{opacity:0;transform:rotate(-140deg) scale(.5)}}
+.evt.pop{transform-origin:top;animation:evt-pop .5s cubic-bezier(.2,.9,.3,1.25) both}
+@keyframes evt-pop{from{opacity:0;transform:scaleY(.3)}}
+.evt.live{border-left-style:dashed;opacity:.75;pointer-events:none;animation:trk-breathe 2.4s ease-in-out infinite}
+@keyframes trk-breathe{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.trk-live i,.evt.live,.trk.enter,.trk.enter *,.evt.pop,.sheet,.sheet *,.sheet-back{animation:none!important}.trk-ring .tr-arc{animation:none;stroke-dashoffset:.25}.trk-ring .tr-orb{animation:none;transform:rotate(270deg)}}
+/* ---- add a block (phone): a sheet, with four ways to set the time ---- */
+.sheet-back{position:fixed;inset:0;z-index:70;background:rgba(10,48,41,.38);animation:sh-fade .22s both}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:71;max-width:560px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:24px 24px 0 0;box-shadow:0 -18px 50px -20px rgba(10,48,41,.45);padding:8px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;animation:sh-up .36s cubic-bezier(.2,.9,.25,1.04) both;max-height:94vh;overflow-y:auto}
+.sheet.out{animation:sh-down .2s ease-in both}.sheet-back.out{animation:sh-fade .2s reverse both}
+.sheet>*{animation:trk-rise .34s cubic-bezier(.2,.8,.2,1) both}
+.sheet>:nth-child(2){animation-delay:.03s}.sheet>:nth-child(3){animation-delay:.06s}.sheet>:nth-child(4){animation-delay:.09s}.sheet>:nth-child(5){animation-delay:.12s}.sheet>:nth-child(6){animation-delay:.15s}.sheet>:nth-child(7){animation-delay:.18s}
+@keyframes sh-up{from{transform:translateY(100%)}}
+@keyframes sh-down{to{transform:translateY(100%)}}
+@keyframes sh-fade{from{opacity:0}}
+.sh-grab{align-self:center;width:38px;height:4px;border-radius:2px;background:var(--line-2);border:0;padding:0}
+.sh-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sh-top b{font-size:18px;letter-spacing:-.01em}
+.sh-top span{font-size:13px;color:var(--ink-3)}
+.sh-x{width:32px;height:32px;border-radius:50%;border:0;background:var(--panel-2);color:var(--ink-2);font-size:17px;line-height:1;cursor:pointer}
+.sh-seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:3px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line)}
+.sh-seg button{position:relative;z-index:1;height:38px;border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--ink-3);cursor:pointer;border-radius:9px;transition:color .2s;-webkit-tap-highlight-color:transparent}
+.sh-seg button[aria-pressed=true]{color:var(--ink)}
+.sh-seg .th{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px) / var(--n));border-radius:9px;background:var(--panel);box-shadow:0 1px 3px rgba(10,48,41,.16);transform:translateX(calc(var(--i) * 100%));transition:transform .28s cubic-bezier(.2,.9,.25,1.1),background-color .2s}
+.sh-kind.s .th{background:color-mix(in srgb,var(--signal) 18%,var(--panel))}.sh-kind.s button[aria-pressed=true]{color:var(--signal)}
+.sh-kind.n .th{background:color-mix(in srgb,var(--noise) 18%,var(--panel))}.sh-kind.n button[aria-pressed=true]{color:var(--noise)}
+.sh-body{--k:var(--signal);display:flex;flex-direction:column;justify-content:center;gap:12px}
+.sheet.n .sh-body{--k:var(--noise)}
+.sh-body.swap{animation:sh-swap .26s cubic-bezier(.2,.8,.2,1) both}
+@keyframes sh-swap{from{opacity:0;transform:translateY(10px) scale(.98)}}
+.sh-sum{display:flex;align-items:center;gap:10px}
+.sh-sum .mid{flex:1;text-align:center;min-width:0}
+.sh-sum .rng{font-family:var(--f-mono);font-size:22px;font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.sh-sum small{display:block;font-size:12.5px;color:var(--ink-3);margin-top:1px}
+.sh-sum small.warn{color:var(--noise)}
+.sh-go{height:52px;border-radius:12px;border:0;font:inherit;font-size:16px;font-weight:700;color:#fff;background:var(--signal);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;transition:transform .12s cubic-bezier(.2,.8,.2,1),background-color .25s;-webkit-tap-highlight-color:transparent}
+.sheet.n .sh-go{background:var(--noise)}
+.sh-go:active{transform:scale(.97)}
+/* wheels */
+.whls{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.whls::before{content:"";position:absolute;left:0;right:0;top:50%;height:42px;transform:translateY(-50%);border-radius:12px;background:color-mix(in srgb,var(--k) 12%,var(--panel-2));border:1px solid color-mix(in srgb,var(--k) 30%,transparent)}
+.whl-c{position:relative;display:flex;flex-direction:column}
+.whl-c small{position:absolute;top:0;left:0;right:0;text-align:center;font-size:11.5px;color:var(--ink-3);z-index:2;pointer-events:none}
+.whl{position:relative;height:210px;overflow-y:auto;scroll-snap-type:y mandatory;padding:84px 0;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent 4%,#000 38%,#000 62%,transparent 96%);mask-image:linear-gradient(transparent 4%,#000 38%,#000 62%,transparent 96%);overscroll-behavior:contain}
+.whl::-webkit-scrollbar{display:none}
+.whl-i{height:42px;scroll-snap-align:center;display:grid;place-items:center;font-family:var(--f-mono);font-size:17px;color:var(--ink-3);font-variant-numeric:tabular-nums;transition:font-size .15s,color .15s;cursor:pointer}
+.whl-i.on{font-size:22px;font-weight:600;color:var(--ink)}
+.goodrow{display:flex;align-items:center;gap:14px;margin-top:10px}
+.goodrow input{flex:1;accent-color:var(--signal);height:28px}
+.good-n{font-family:var(--f-mono);font-size:20px;font-weight:600;min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
+.goodsw{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;font-family:var(--f-mono);font-size:13px;font-weight:600}
+.goodfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:22px;margin-top:4px}
+.linkbtn{border:0;background:none;padding:0;font:inherit;font-size:13px;color:var(--ink-2);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+
+.day-col.view{cursor:default}
+.evt.mini .lab{display:none}
+.trk{margin-bottom:12px}
+button.dateread{border:0;background:none;padding:4px 8px;margin:-4px -8px;border-radius:10px;color:inherit;cursor:pointer;text-align:left;transition:background-color .15s}
+button.dateread:hover,button.dateread[aria-expanded=true]{background:var(--panel-2)}
+.dr-cal{display:inline-grid;place-items:center;margin-left:8px;color:var(--ink-3);vertical-align:middle}
+.dr-cal svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
+.calmenu{width:292px;padding:10px;gap:6px;background:color-mix(in srgb,var(--panel) 94%,transparent);transform-origin:top left;animation:cal-in .18s cubic-bezier(.2,.9,.3,1.15) both}
+@keyframes cal-in{from{opacity:0;transform:scale(.94) translateY(-6px)}}
+.cal-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cal-h b{font-family:var(--f-disp);font-size:15px}
+.duemenu .cal-nav{width:32px;height:32px;justify-content:center;padding:0;border-radius:50%;font-size:17px}
+.cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cal-g.fwd{animation:cal-f .2s ease-out}.cal-g.back{animation:cal-b .2s ease-out}
+@keyframes cal-f{from{opacity:0;transform:translateX(12px)}}
+@keyframes cal-b{from{opacity:0;transform:translateX(-12px)}}
+.cal-dow span{text-align:center;font-family:var(--f-mono);font-size:10.5px;color:var(--ink-3);padding:4px 0}
+.duemenu .cal-d{position:relative;justify-content:center;aspect-ratio:1;padding:0;border-radius:50%;font-family:var(--f-mono);font-size:13px;font-variant-numeric:tabular-nums}
+.duemenu .cal-d.has{background:color-mix(in srgb,var(--c) 22%,transparent);color:color-mix(in srgb,var(--c) 55%,var(--ink));font-weight:600}
+.duemenu .cal-d.today{box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+.duemenu .cal-d.on{background:var(--ink);color:var(--bg);font-weight:700}
+.duemenu .cal-today{justify-content:center;border-top:1px solid var(--line);border-radius:0 0 7px 7px;margin-top:4px;padding-top:9px;font-weight:600}
+@media (prefers-reduced-motion:reduce){.calmenu,.cal-g{animation:none!important}}
+@media (min-width:860px){
+  .trk{flex-direction:row;align-items:center;flex-wrap:wrap;gap:14px;padding:10px 12px 10px 16px}
+  .trk-start{display:flex;flex:none}
+  .trk-head{flex:1}.trk-ring{width:52px;height:52px}.trk-clock{font-size:36px}
+  .trk-acts{flex:none}.trk-acts .stop{min-width:170px}
+  .trk-start .trk-b,.trk-b.stop{height:44px}
+  .trk:not(.on){justify-content:flex-start}
+  .trk-link{align-self:center}
+}
+@media (max-width:520px){.trk{padding:14px;gap:14px}.trk-acts .stop{flex-basis:100%}.trk-acts .trk-b:not(.stop){flex:1}.trk-btns{flex:1}.trk-btns .trk-b{flex:1}}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2)}
 .key{display:inline-flex;align-items:center;gap:6px}
 .swatch{width:13px;height:13px;border-radius:4px;border:1px solid var(--line-2);display:grid;place-items:center;font-family:var(--f-mono);font-size:8px;font-weight:700;color:#fff}
@@ -608,7 +764,8 @@ body:has(.areamenu) .selbar,body:has(.dragtip) .selbar{display:none}
 .score .quip{flex:0 1 auto;min-width:0;margin-right:2px;font-size:12px;font-weight:500;line-height:1.25;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .score .chip.hrs{flex:none}
 /* Phones: the quip keeps its one line whole; the hours chip drops below it. */
-@media(max-width:520px){.pane-head:has(.quip){flex-wrap:wrap;row-gap:8px}.score:has(.quip){flex-wrap:wrap;row-gap:6px}.score .quip{flex:none;max-width:100%}}
+@media(max-width:520px){.pane-head:has(.quip){flex-wrap:wrap;row-gap:8px}.score:has(.quip){flex-wrap:nowrap}.score .quip{flex:1 1 auto}.pane-head.slim{padding-block:9px}.pane-head.slim .pane-name{display:none}.pane-head.slim .score{justify-content:flex-start}.score .big{font-size:24px}}
+@media(max-width:700px){.spread .legend{display:none}.spread:has(.legend){margin-bottom:8px!important}.datenav{margin-bottom:12px}.trk{margin-bottom:10px}}
 .score .big{font-family:var(--f-disp);font-size:26px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .score .chip.hrs{font-size:11.5px;padding:2px 7px;letter-spacing:-.02em}
 .chip{font-family:var(--f-mono);font-size:11px;padding:2px 7px;border-radius:999px;background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2);white-space:nowrap}
@@ -1377,17 +1534,18 @@ function tally(h){
   return t;
 }
 /* A day counts as good (green) at this signal share or above. */
-var GOOD_PCT=67;
+var GOOD_DEFAULT=67;
+function goodLine(){var g=account&&account.good;return g>=1&&g<=99?g:GOOD_DEFAULT;}
 function pct(t){return t.counted?Math.round(100*t.s/t.counted):null;}
-/* Color for a signal share: green at GOOD_PCT and above, red below. Right at
-   GOOD_PCT the hue is pale (light, low chroma); it grows more vivid (higher
+/* Color for a signal share: green at the good-day line and above, red below. Right at
+   that line the hue is pale (light, low chroma); it grows more vivid (higher
    chroma) toward 0% and 100%, in both themes. The curve is steep near the
    threshold (where most days land, roughly 40-80%) and flattens toward the
    ends, so 90 vs 100 or 0 vs 20 barely differ. */
 function pctColor(p){
   if(p===null)return"var(--ink-3)";
-  var good=p>=GOOD_PCT,d=Math.abs(p-GOOD_PCT);
-  var span=good?100-GOOD_PCT:GOOD_PCT,k=good?17:24;
+  var G=goodLine(),good=p>=G,d=Math.abs(p-G);
+  var span=good?100-G:G,k=good?17:24;
   var t=Math.min(1,(1-Math.exp(-d/k))/(1-Math.exp(-span/k)));
   var L=(0.78-0.2*t).toFixed(3),C=(0.05+0.13*t).toFixed(3);
   return"oklch("+L+" "+C+" "+(good?150:27)+")";
@@ -2816,6 +2974,7 @@ function settingsView(){
   f.appendChild(head);
   f.appendChild(friendsSection());
   f.appendChild(dayCard());
+  f.appendChild(goodCard());
   var nc=notifyCard();if(nc)f.appendChild(nc);
   f.appendChild(exportCard());
   var cc=connectCard();if(cc)f.appendChild(cc);
@@ -2934,6 +3093,47 @@ function saveFile(name,type,text){
 /* When your day starts and ends. Only regroups the hours on screen: what's
    stored is by calendar date, so nothing moves or is lost either way. */
 var dayMsg="";
+/* Where a day turns from red to green. Saved with your account. */
+var goodMsg="";
+function goodCard(){
+  var c=el("div","card");
+  c.appendChild(el("h3",null,"Good day line"));
+  c.appendChild(el("div","note","A day at or above this signal share shows green; below it, red. It only changes colors, never your scores."));
+  var row=el("div","goodrow");
+  var r=document.createElement("input");r.type="range";r.min=1;r.max=99;r.step=1;r.value=goodLine();r.id="good-line";
+  r.setAttribute("aria-label","Good day line, percent signal");
+  var out=el("b","good-n",goodLine()+"%");
+  row.appendChild(r);row.appendChild(out);c.appendChild(row);
+  var sw=el("div","goodsw");
+  function paint(){
+    sw.innerHTML="";
+    [20,40,50,60,70,80,90,100].forEach(function(v){var x=el("span",null,v+"%");x.style.color=pctColor(v);sw.appendChild(x);});
+  }
+  paint();c.appendChild(sw);
+  var foot=el("div","goodfoot");
+  var msg=el("div","form-ok",goodMsg);msg.setAttribute("role","status");foot.appendChild(msg);
+  if(goodLine()!==GOOD_DEFAULT){
+    var rs=el("button","linkbtn","Back to "+GOOD_DEFAULT+"%");rs.onclick=function(){set(GOOD_DEFAULT);};foot.appendChild(rs);
+  }
+  c.appendChild(foot);
+  var was=goodLine();
+  r.oninput=function(){account.good=+r.value;out.textContent=r.value+"%";paint();};
+  function set(v){
+    account.good=v;goodMsg="";
+    api("POST","prefs",{day:account.day,good:v}).then(function(res){
+      account=keepDay(res.me);
+      try{localStorage.setItem("sl2.account",JSON.stringify(account));}catch(e){}
+      goodMsg="Saved.";render();
+    },function(e){
+      if(e==="unauthorized"){signedOut();return;}
+      account.good=was;goodMsg="";
+      toast(e==="offline"?"You're offline, so this wasn't saved.":"Couldn't save that ("+e+").");render();
+    });
+    render();
+  }
+  r.onchange=function(){set(+r.value);};
+  return c;
+}
 function dayCard(){
   var c=el("div","card");
   c.appendChild(el("h3",null,"Your day"));
@@ -3129,6 +3329,7 @@ function openFromLink(href){
     state.scoreWho="them";state.scoreDate=todayISO();
   }
   if(v)goSection(v);else render();
+  if(u.searchParams.get("run")==="stop"){runLoad();runStop();}
 }
 
 /* How to hook kyme up to Claude. The connector's address comes from the
@@ -3218,9 +3419,15 @@ function dateNav(field,onChange){
   var nav=el("div","datenav");
   var prev=el("button","step","‹");prev.title="Previous day";
   var next=el("button","step","›");next.title="Next day";
-  var read=el("div","dateread");
+  var read=el("button","dateread");read.type="button";
+  read.title="Pick a date";read.setAttribute("aria-haspopup","dialog");read.setAttribute("aria-expanded","false");
   read.appendChild(el("span",null,longDate(state[field])));
   read.appendChild(el("span","rel",relDate(state[field])));
+  var cv=el("span","dr-cal");cv.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>';read.appendChild(cv);
+  read.onclick=function(){
+    if(dueMenu&&dueMenu.anchor===read){closeDueMenu();return;}
+    openCalMenu(read,state[field],function(d){state[field]=d;onChange();});
+  };
   prev.onclick=function(){state[field]=shift(state[field],-1);onChange();};
   next.onclick=function(){state[field]=shift(state[field],1);onChange();};
   nav.appendChild(prev);nav.appendChild(next);nav.appendChild(read);
@@ -3236,6 +3443,48 @@ function dateNav(field,onChange){
   return nav;
 }
 
+/* A month to pick a day from. Days you scored carry their color; today is
+   ringed and the day on show is filled. */
+function openCalMenu(anchor,current,onPick){
+  closeDueMenu();
+  var today=todayISO(),cur=parseISO(current),y=cur.getFullYear(),mo=cur.getMonth();
+  var m=el("div","duemenu calmenu");m.setAttribute("role","dialog");m.setAttribute("aria-label","Pick a date");
+  var head=el("div","cal-h"),ttl=el("b"),pv=el("button","cal-nav","‹"),nx=el("button","cal-nav","›");
+  pv.setAttribute("aria-label","Previous month");nx.setAttribute("aria-label","Next month");
+  head.appendChild(pv);head.appendChild(ttl);head.appendChild(nx);m.appendChild(head);
+  var dow=el("div","cal-g cal-dow");["S","M","T","W","T","F","S"].forEach(function(d){dow.appendChild(el("span",null,d));});m.appendChild(dow);
+  var grid=el("div","cal-g");m.appendChild(grid);
+  var FULL=["January","February","March","April","May","June","July","August","September","October","November","December"];
+  function draw(dir){
+    ttl.textContent=FULL[mo]+" "+y;
+    grid.innerHTML="";grid.className="cal-g"+(dir?" "+dir:"");
+    var first=new Date(y,mo,1).getDay(),days=new Date(y,mo+1,0).getDate();
+    for(var i=0;i<first;i++)grid.appendChild(el("span"));
+    for(var d=1;d<=days;d++)(function(d){
+      var id=iso(new Date(y,mo,d)),b=el("button","cal-d",String(d));
+      var p=pct(dayTally(id,state.me));
+      if(p!==null){b.style.setProperty("--c",pctColor(p));b.classList.add("has");b.title=longDate(id)+": "+p+"% signal";}
+      else b.title=longDate(id);
+      if(id===today)b.classList.add("today");
+      if(id===current){b.classList.add("on");b.setAttribute("aria-current","date");}
+      b.onclick=function(){closeDueMenu();onPick(id);};
+      grid.appendChild(b);
+    })(d);
+  }
+  pv.onclick=function(){mo--;if(mo<0){mo=11;y--;}draw("back");};
+  nx.onclick=function(){mo++;if(mo>11){mo=0;y++;}draw("fwd");};
+  var foot=el("button","cal-today","Today");foot.onclick=function(){closeDueMenu();onPick(today);};m.appendChild(foot);
+  draw();
+  document.body.appendChild(m);
+  var r=anchor.getBoundingClientRect();
+  var left=Math.max(8,Math.min(window.innerWidth-m.offsetWidth-8,r.left));
+  m.style.left=(left+window.scrollX)+"px";m.style.top=(r.bottom+6+window.scrollY)+"px";
+  anchor.setAttribute("aria-expanded","true");
+  var away=function(ev){if(!m.contains(ev.target)&&!anchor.contains(ev.target))closeDueMenu();};
+  var esc=function(ev){if(ev.key==="Escape"){closeDueMenu();anchor.focus();}};
+  dueMenu={el:m,anchor:anchor,away:away,esc:esc};
+  setTimeout(function(){document.addEventListener("pointerdown",away,true);document.addEventListener("keydown",esc,true);},0);
+}
 function legendRow(){
   var l=el("div","legend");
   [["s","Signal","var(--signal)"],["n","Noise","var(--noise)"]].forEach(function(k){
@@ -3249,10 +3498,10 @@ function legendRow(){
 }
 
 /* A one-liner beside the day's score, by signal share. Each band starts at its
-   number: 30 is "useless and a chud", 67 is "ok ig". */
-var QUIPS=[[90,"im fucking tuff as shit"],[80,"lowk mog"],[73,"pretty good"],[67,"ok ig"],
-  [60,"moderately useless but recoverable"],[50,"pretty useless stop gooning"],
-  [30,"useless and a chud"],[0,"chud w/ no purpose to exist"]];
+   number: 30 is "useless", 67 is "okay". */
+var QUIPS=[[90,"tuff as shit"],[80,"lowk mog"],[73,"good"],[67,"okay"],
+  [60,"lock in"],[50,"fried"],
+  [30,"useless"],[0,"chud"]];
 function scoreQuip(p){
   if(p===null)return"";
   for(var i=0;i<QUIPS.length;i++)if(p>=QUIPS[i][0])return QUIPS[i][1];
@@ -4155,7 +4404,7 @@ function scoreView(){
   var f=frag();
   var head=el("div","spread");
   var h=el("div");
-  h.appendChild(el("h2",null,"Rate the day that just happened"));
+  h.appendChild(el("h2",null,"Score your day"));
   head.appendChild(h);
   head.appendChild(legendRow());
   head.style.marginBottom="14px";
@@ -4167,9 +4416,16 @@ function scoreView(){
     panes.dataset.show=state.scoreWho;
     f.appendChild(whoSwitch(panes));
   }
+  /* Above both days, so the two columns still line up hour for hour. */
+  if(state.scoreDate===todayISO())f.appendChild(trackCard());
   PEOPLE.forEach(function(p){panes.appendChild(scorePane(p));});
   if(PEOPLE.length<2)panes.appendChild(comparePane());
   f.appendChild(panes);
+  if(COARSE){
+    var fab=el("button","fab");fab.innerHTML='<span class="fab-i">'+PLUS+'</span>Add block';
+    fab.onclick=function(){openAdd(state.scoreDate,null);};
+    f.appendChild(fab);
+  }
   return f;
 }
 
@@ -4206,7 +4462,7 @@ function scorePane(p){
   var mine=p.k===state.me;
   var date=state.scoreDate;
   var pane=el("div","pane");
-  var head=el("div","pane-head");
+  var head=el("div","pane-head"+(mine&&PEOPLE.length>1?" slim":""));
   var nm=el("div","pane-name");
   if(mine){
     var d=el("span","dot");d.style.background=p.c;
@@ -4222,8 +4478,7 @@ function scorePane(p){
 
   var body=el("div","pane-body");
   body.appendChild(dayColumn(date,p.k,mine));
-  if(mine&&matchMedia("(pointer:coarse)").matches)body.appendChild(el("div","empty","Tap empty time to add an hour, or press and hold, then drag. Tap a block to select it: drag it or its handles to move or resize, or use the bar at the bottom. Tap it again to switch signal ↔ noise."));
-  else if(mine)body.appendChild(el("div","empty","Drag to mark signal, in 5-minute steps. Click a block to switch signal ↔ noise; Backspace (or ×) deletes the selected block. Drag it to move, or its edges to resize; ✂ splits it in two, and the label chip says what it was."));
+  if(mine&&!COARSE)body.appendChild(el("div","empty","Drag to mark time. Click a block to flip signal ↔ noise, drag it or its edges to move or resize."));
 
   pane.appendChild(body);
   return pane;
@@ -4234,6 +4489,311 @@ function scorePane(p){
    move it, its edges to resize; click a block to cycle signal → noise → blank.
    On touch, press and hold to start a drag so the page still scrolls. */
 var drag=null;
+/* On touch the day column is for reading: marking goes through the tracker
+   above it. "Edit day" turns the column back into a tool, in 15-minute steps
+   (GS slots), since 5-minute targets are too small for a thumb. */
+var COARSE=matchMedia("(pointer:coarse)").matches;
+var GS=1;
+
+/* ---------------- tracker ----------------
+   Two ways to mark without touching the column: a running timer (start
+   signal or noise, stop to mark what it covered) and "since last mark"
+   (fill the gap between your last block and now). The timer lives on this
+   device (localStorage), so it survives reloads and closed tabs. */
+var RUN_KEY="kyme.run",run=null,runTimer=null,Q5=STEP*6e4;
+function runLoad(){
+  run=null;
+  try{var r=JSON.parse(localStorage.getItem(RUN_KEY)||"null");
+    if(r&&r.who===state.me&&(r.kind==="s"||r.kind==="n")&&r.t0>0&&r.t0<=Date.now())run=r;}catch(e){}
+}
+function runSave(){try{if(run)localStorage.setItem(RUN_KEY,JSON.stringify(run));else localStorage.removeItem(RUN_KEY);}catch(e){}}
+function clockLabel(t){var d=new Date(t),h=d.getHours(),v=h%12||12;return v+":"+String(d.getMinutes()).padStart(2,"0")+(h<12?"a":"p");}
+function slotAt(t){
+  var d=new Date(t);
+  return{date:iso(new Date(t-DAY_START*36e5)),k:d.getHours()+":"+String(Math.floor(d.getMinutes()/STEP)*STEP).padStart(2,"0")};
+}
+function nowIdx(){var s=slotAt(Date.now());return s.date===todayISO()&&INDAY[s.k]?SLOTS.indexOf(s.k):-1;}
+function minsText(m){m=Math.max(0,Math.round(m));var h=Math.floor(m/60),r=m%60;return(h?h+"h":"")+(h&&r?" ":"")+(r||!h?r+"m":"");}
+/* Mark the unmarked 5-minute slots between two moments (each rounded to the
+   nearest 5 minutes). Marked slots are left alone. Returns what it filled. */
+function markSpan(t0,t1,kind){
+  var a=Math.round(t0/Q5),b=Math.round(t1/Q5),done=[],ids={},touched={};
+  for(var q=a;q<b;q++){
+    var s=slotAt(q*Q5+1000);
+    if(!INDAY[s.k])continue;
+    var en=ensure(s.date,state.me);
+    if(en.hours[s.k])continue;
+    if(!ids[s.date])ids[s.date]=sid();
+    en.hours[s.k]=kind;if(!en.segs)en.segs={};en.segs[s.k]=ids[s.date];
+    touched[s.date]=1;done.push([s.date,s.k,ids[s.date]]);
+  }
+  for(var d in touched)markDirty(key(d,state.me));
+  return done;
+}
+function unmarkSpan(done){
+  var touched={};
+  done.forEach(function(x){
+    var en=getEntry(x[0],state.me);
+    if(!en||!en.segs||en.segs[x[1]]!==x[2])return;
+    var area=en.areas&&en.areas[x[1]];
+    delete en.hours[x[1]];delete en.segs[x[1]];if(en.areas)delete en.areas[x[1]];
+    touched[x[0]]=1;
+  });
+  for(var d in touched)markDirty(key(d,state.me));
+  sel=null;selDelete=null;render();
+}
+/* After a fill: show it, ask what signal went to, and offer to take it back. */
+function afterMark(done,kind){
+  if(!done.length){toast("Under 3 minutes, so nothing was marked");render();return;}
+  var today=todayISO(),mine=done.filter(function(x){return x[0]===today;}),first=mine[0];
+  state.scoreDate=today;
+  if(first){sel={date:today,person:state.me,slot:SLOTS.indexOf(first[1])};popBlock(first[2]);}
+  render();
+  if(first&&kind==="s")openAreaMenu(today,state.me,sel.slot);
+  toast("Marked "+minsText(done.length*STEP)+" "+STATE_LABEL[kind].toLowerCase(),["Undo",function(){unmarkSpan(done);toast("Undone");}]);
+}
+/* The block with this id grows in when it is next drawn. */
+function popBlock(id){popId=id;setTimeout(function(){if(popId===id)popId=null;},500);}
+function runStart(kind,t0){
+  run={who:state.me,kind:kind,t0:t0||Date.now()};runSave();
+  if(navigator.vibrate)try{navigator.vibrate(8);}catch(e){}
+  runNotify();render();
+}
+function runStop(next){
+  if(!run)return;
+  var r=run,now=Date.now();
+  run=null;runSave();runUnnotify();
+  var done=markSpan(r.t0,now,r.kind);
+  if(next){run={who:state.me,kind:next,t0:Math.round(now/Q5)*Q5>r.t0?Math.round(now/Q5)*Q5:now};if(run.t0>now)run.t0=now;runSave();runNotify();}
+  afterMark(done,r.kind);
+}
+function runDiscard(){
+  var r=run;if(!r)return;
+  run=null;runSave();runUnnotify();render();
+  toast("Timer discarded",["Undo",function(){if(run)return;run=r;runSave();runNotify();render();}]);
+}
+/* A quiet notification while the timer runs, so it shows on the lock screen
+   and in the shade. Android adds a Stop button; iPhone opens the app. */
+function runNotify(){
+  if(!run||!("Notification" in window)||Notification.permission!=="granted"||!("serviceWorker" in navigator))return;
+  var r=run;
+  swReg().then(function(reg){
+    if(run!==r)return;
+    var o={body:"Running since "+clockLabel(r.t0)+". Open kyme to stop and mark it.",tag:"kyme-run",icon:"/kyme-any-192.png",
+      silent:true,requireInteraction:true,timestamp:r.t0,data:{url:"/?view=score"}};
+    if(Notification.maxActions>0)o.actions=[{action:"stop",title:"Stop and mark"}];
+    return reg.showNotification(STATE_LABEL[r.kind]+" timer",o);
+  }).catch(function(){});
+}
+function runUnnotify(){
+  if(!("serviceWorker" in navigator))return;
+  navigator.serviceWorker.getRegistration("/").then(function(reg){
+    return reg&&reg.getNotifications?reg.getNotifications({tag:"kyme-run"}):[];
+  }).then(function(ns){(ns||[]).forEach(function(n){n.close();});}).catch(function(){});
+}
+function runClock(ms){
+  var s=Math.max(0,Math.floor(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
+  return(h?h+":"+String(m).padStart(2,"0"):String(m))+":"+String(x).padStart(2,"0");
+}
+/* Once a second while a timer runs: the big clock, the tab title, and the
+   growing block in today's column. Nothing is re-rendered. */
+function runBeat(){
+  if(!run){if(runTimer){clearInterval(runTimer);runTimer=null;}if(document.title!=="kyme")document.title="kyme";return;}
+  var txt=runClock(Date.now()-run.t0);
+  document.title=txt+" · "+STATE_LABEL[run.kind]+" · kyme";
+  var c=document.querySelector(".trk-clock");if(c&&c.dataset.t!==txt){c.dataset.t=txt;c.textContent=txt;}
+  var g=document.querySelector(".evt.live");if(g)placeLive(g);
+}
+function placeLive(g){
+  var a=slotAt(Math.round(run.t0/Q5)*Q5+1000),today=todayISO(),ai=a.date===today&&INDAY[a.k]?SLOTS.indexOf(a.k):(a.date<today?0:-1),bi=nowIdx();
+  if(ai<0||bi<0){g.style.display="none";return;}
+  var d=new Date(),frac=bi+(d.getMinutes()%STEP*60+d.getSeconds())/(STEP*60);
+  g.style.display="";
+  g.style.top="calc("+ai+" * var(--hh) / "+PER_HOUR+" + 1px)";
+  g.style.height="max(3px, calc("+Math.max(0,frac-ai).toFixed(3)+" * var(--hh) / "+PER_HOUR+" - 2px))";
+}
+var PLAY='<svg class="gl" viewBox="0 0 120 120" aria-hidden="true"><path d="M103.97 58.46A44 44 0 0 1 19.06 76.13M19.06 43.88A44 44 0 0 1 61.54 16.03"/><circle cx="91.11" cy="28.89" r="13"/></svg>';
+var STOPIC='<i class="sq" aria-hidden="true"></i>';
+var PLUS='<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+var RINGSVG='<svg class="trk-ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="tr-track" cx="60" cy="60" r="44"/><circle class="tr-arc" cx="60" cy="60" r="44" pathLength="1" transform="rotate(-90 60 60)"/><g class="tr-orb"><circle class="tr-dot" cx="60" cy="16" r="12"/></g></svg>';
+var trkWas=null,popId=null;
+function trackCard(){
+  runLoad();
+  if(run&&!runTimer)runTimer=setInterval(runBeat,1000);
+  setTimeout(runBeat,0);
+  var c=el("div","trk"+(run?" on "+run.kind:""));
+  /* Animate in only when the timer's state changed, not on every redraw. */
+  var sig=run?run.kind+run.t0:"idle";
+  if(trkWas!==null&&trkWas!==sig)c.classList.add("enter");
+  trkWas=sig;
+  function btn(cls,html,fn){var b=el("button","trk-b "+cls);b.innerHTML=html;b.onclick=fn;return b;}
+  if(run){
+    var other=run.kind==="s"?"n":"s";
+    var live=el("div","trk-live");live.appendChild(el("i"));
+    live.appendChild(document.createTextNode(STATE_LABEL[run.kind]));
+    live.appendChild(el("span",null,"since "+clockLabel(run.t0)));
+    var ck=el("div","trk-clock",runClock(Date.now()-run.t0));ck.setAttribute("role","timer");
+    var head=el("div","trk-head");head.innerHTML=RINGSVG;
+    head.firstChild.style.setProperty("--d","-"+((Date.now()-run.t0)/1000%60).toFixed(2)+"s");
+    var meta=el("div","trk-meta");meta.appendChild(live);meta.appendChild(ck);
+    head.appendChild(meta);c.appendChild(head);
+    var acts=el("div","trk-acts");
+    acts.appendChild(btn("stop",STOPIC+"Stop and mark",function(){if(navigator.vibrate)try{navigator.vibrate([10,40,14]);}catch(e){}runStop();}));
+    acts.appendChild(btn(other,"Switch to "+STATE_LABEL[other].toLowerCase(),function(){runStop(other);}));
+    acts.appendChild(btn("quiet","Discard",runDiscard));
+    c.appendChild(acts);
+    if("Notification" in window&&Notification.permission==="default"&&"serviceWorker" in navigator){
+      var lk=el("button","trk-link","Show the timer on my lock screen");
+      lk.onclick=function(){swReg().catch(function(){});Notification.requestPermission().then(function(p){if(p==="granted")runNotify();render();});};
+      c.appendChild(lk);
+    }
+    return c;
+  }
+  var st=el("div","trk-start");
+  st.appendChild(btn("s",PLAY+"Start signal",function(){runStart("s");}));
+  st.appendChild(btn("n",PLAY+"Start noise",function(){runStart("n");}));
+  c.appendChild(st);
+  return c;
+}
+window.addEventListener("storage",function(e){if(e.key===RUN_KEY&&state.me)softRender();});
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&state.me&&state.view==="score")softRender();});
+
+/* ---------------- add a block (phone) ----------------
+   A sheet that slides up: signal or noise, two wheels (when it starts, how
+   long it lasts, in 5-minute steps) and one button. Given a block, it
+   changes that block's time instead. a is the first slot, b the one after
+   the last. */
+var addSheet=null;
+function commitDay(date,person,next){
+  var en=ensure(date,person),sp=splitCombined(next);
+  en.hours=sp.hours;en.areas=sp.areas;en.segs=sp.segs;en.notes=normNotes(en.notes,en.segs);
+  markDirty(key(date,person));
+}
+function tickFeel(){if(navigator.vibrate)try{navigator.vibrate(4);}catch(e){}}
+function segCtl(cls,opts,cur,onPick){
+  var seg=el("div","sh-seg "+cls);seg.style.setProperty("--n",opts.length);
+  seg.appendChild(el("span","th"));
+  function mark(v){
+    var i=0;opts.forEach(function(o,k){if(o[0]===v)i=k;});
+    seg.style.setProperty("--i",i);
+    [].forEach.call(seg.querySelectorAll("button"),function(b,k){b.setAttribute("aria-pressed",String(k===i));});
+  }
+  opts.forEach(function(o){
+    var b=el("button",null,o[1]);b.type="button";
+    b.onclick=function(){mark(o[0]);tickFeel();onPick(o[0]);};
+    seg.appendChild(b);
+  });
+  mark(cur);
+  return seg;
+}
+function closeAdd(){
+  var m=addSheet;if(!m)return;addSheet=null;
+  document.removeEventListener("keydown",m.esc,true);
+  document.documentElement.style.overflow=m.ov;
+  m.el.classList.add("out");m.back.classList.add("out");
+  setTimeout(function(){m.el.remove();m.back.remove();},210);
+}
+function openAdd(date,edit){
+  closeAdd();closeDueMenu();closeAreaMenu(true);
+  var me=state.me,all=combined(getEntry(date,me)),L=SLOTS.length,ROW=42;
+  var old=edit?parseV(edit.v):null;
+  /* Everything but the block being changed: what a new time would run into. */
+  var hours=edit?withoutRun(all,edit):all;
+  var isToday=date===todayISO(),ni=isToday?nowIdx():-1;
+  function lastEnd(before){for(var k=before-1;k>=0;k--)if(hours[SLOTS[k]])return k+1;return -1;}
+  var st={kind:old?old.kind:"s",a:0,b:PER_HOUR};
+  if(edit){st.a=edit.a;st.b=edit.b+1;}
+  else if(ni>=0){
+    /* Today: the Starts wheel opens on the current time, with an hour after it. */
+    st.a=Math.min(ni,L-1);st.b=Math.min(L,st.a+PER_HOUR);
+  }else{
+    var le2=lastEnd(L),nine=HOURS.indexOf(9)<0?0:HOURS.indexOf(9)*PER_HOUR;
+    st.a=le2<0?nine:Math.min(L-PER_HOUR,le2);st.b=Math.min(L,st.a+PER_HOUR);
+  }
+  function len(){return st.b-st.a;}
+
+  var back=el("div","sheet-back"),sh=el("div","sheet "+st.kind);
+  sh.setAttribute("role","dialog");sh.setAttribute("aria-modal","true");sh.setAttribute("aria-label",edit?"Change time":"Add a block");
+  var grab=el("button","sh-grab");grab.setAttribute("aria-label","Close");grab.onclick=closeAdd;sh.appendChild(grab);
+  var top=el("div","sh-top");
+  top.appendChild(el("b",null,edit?"Change time":"Add a block"));
+  if(!isToday)top.appendChild(el("span",null,longDate(date)));
+  var x=el("button","sh-x","×");x.setAttribute("aria-label","Close");x.onclick=closeAdd;top.appendChild(x);
+  sh.appendChild(top);
+  var kindSeg=segCtl("sh-kind "+st.kind,[["s","Signal"],["n","Noise"]],st.kind,function(v){
+    st.kind=v;kindSeg.className="sh-seg sh-kind "+v;sh.className="sheet "+v;upd();
+  });
+  sh.appendChild(kindSeg);
+
+  var box=el("div","whls");
+  function wheel(lbl,items,onPick){
+    var c=el("div","whl-c");c.appendChild(el("small",null,lbl));
+    var w=el("div","whl"),cur=-1,raf=0;
+    var fr=frag();
+    items.forEach(function(t,i){var r=el("div","whl-i",t);r.dataset.i=i;fr.appendChild(r);});
+    w.appendChild(fr);
+    w.onclick=function(ev){var r=ev.target.closest&&ev.target.closest(".whl-i");if(r)w.scrollTo({top:+r.dataset.i*ROW,behavior:"smooth"});};
+    function mark(i){
+      if(cur>=0&&w.children[cur])w.children[cur].classList.remove("on");
+      cur=i;if(w.children[i])w.children[i].classList.add("on");
+    }
+    w.addEventListener("scroll",function(){
+      if(raf)return;
+      raf=requestAnimationFrame(function(){
+        raf=0;
+        var i=Math.max(0,Math.min(items.length-1,Math.round(w.scrollTop/ROW)));
+        if(i!==cur){mark(i);tickFeel();onPick(i);}
+      });
+    },{passive:true});
+    c.set=function(i){if(i===cur)return;mark(i);w.scrollTop=i*ROW;};
+    c.appendChild(w);return c;
+  }
+  var starts=[],lens=[],k;
+  for(k=0;k<L;k++)starts.push(slotLabel(k));
+  for(k=1;k<=Math.min(L,PER_HOUR*12);k++)lens.push(fmtDur(k));
+  var ws=wheel("Starts",starts,function(i){var n=Math.min(len(),L-i);st.a=i;st.b=i+n;upd();});
+  var wl=wheel("Lasts",lens,function(i){var n=i+1;st.b=st.a+n;if(st.b>L){st.b=L;st.a=L-n;}upd();});
+  box.appendChild(ws);box.appendChild(wl);
+  var body=el("div","sh-body");body.appendChild(box);sh.appendChild(body);
+
+  var sum=el("div","sh-sum"),mid=el("div","mid"),rng=el("div","rng"),sub=el("small");
+  mid.appendChild(rng);mid.appendChild(sub);sum.appendChild(mid);sh.appendChild(sum);
+  var go=el("button","sh-go");sh.appendChild(go);
+  var lastTxt="";
+  function upd(){
+    var t=slotLabel(st.a)+" – "+slotLabel(st.b);
+    if(t!==lastTxt){
+      lastTxt=t;rng.textContent=t;
+      if(rng.animate)rng.animate([{transform:"scale(1.05)"},{transform:"scale(1)"}],{duration:160,easing:"ease-out"});
+    }
+    var over=false;for(var q=st.a;q<st.b;q++)if(hours[SLOTS[q]]){over=true;break;}
+    sub.textContent=over?"Replaces what's marked in that time":(!edit&&st.a===ni?"from now":" ");
+    sub.className=over?"warn":"";
+    go.textContent=edit?"Save "+fmtDur(len())+" of "+STATE_LABEL[st.kind].toLowerCase():"Add "+fmtDur(len())+" of "+STATE_LABEL[st.kind].toLowerCase();
+    ws.set(st.a);wl.set(Math.min(lens.length,len())-1);
+  }
+  go.onclick=function(){
+    var id=old&&old.id||sid(),area=old&&old.kind===st.kind?old.area:"";
+    if(old&&old.area&&old.kind!==st.kind){dropUse(me,old.area,old.kind);markTasksDirty(me);}
+    commitDay(date,me,fill(Object.assign({},hours),st.a,st.b-1,mk(st.kind,id,area)));
+    if(navigator.vibrate)try{navigator.vibrate([8,30,12]);}catch(e){}
+    sel={date:date,person:me,slot:st.a};popBlock(id);
+    var ask=st.kind==="s"&&!area,a=st.a;
+    closeAdd();render();
+    var blk=document.querySelector(".day-col.edit .evt.sel");
+    if(blk&&blk.scrollIntoView)blk.scrollIntoView({block:"center",behavior:"smooth"});
+    if(ask)setTimeout(function(){if(sel&&sel.slot===a)openAreaMenu(date,me,a);},380);
+  };
+  var esc=function(ev){if(ev.key==="Escape"){ev.stopPropagation();closeAdd();}};
+  /* The tap that opened the sheet can land a late click on the backdrop. */
+  var openedAt=Date.now();
+  back.onclick=function(){if(Date.now()-openedAt>400)closeAdd();};
+  addSheet={el:sh,back:back,esc:esc,ov:document.documentElement.style.overflow};
+  document.documentElement.style.overflow="hidden";
+  document.body.appendChild(back);document.body.appendChild(sh);
+  document.addEventListener("keydown",esc,true);
+  upd();
+}
 
 function runsOf(hours){
   var out=[],i=0;
@@ -4285,13 +4845,14 @@ var sel=null;           // {date, person, slot}
 var selDelete=null;
 
 function drawRuns(col,hours,editable,onCycle,selSlot){
-  Array.prototype.slice.call(col.querySelectorAll(".evt")).forEach(function(n){n.remove();});
+  Array.prototype.slice.call(col.querySelectorAll(".evt:not(.live)")).forEach(function(n){n.remove();});
   runsOf(hours).forEach(function(r){
     var len=r.b-r.a+1;
     var isSel=editable&&selSlot!=null&&selSlot>=r.a&&selSlot<=r.b;
     var kind=kindOf(r.v),area=areaOf(r.v);
     var name=STATE_LABEL[kind]+(area?" · "+area:"");
-    var b=el("div","evt "+kind+(len*STEP<=15?" tiny":len<PER_HOUR?" one":"")+(isSel?" sel":""));
+    var dense=col.classList.contains("dense");
+    var b=el("div","evt "+kind+(len*STEP<=(dense?30:15)?" tiny":len<(dense?PER_HOUR*2:PER_HOUR)?" one":"")+(dense&&len*STEP<30?" mini":"")+(isSel?" sel":"")+(popId&&parseV(r.v).id===popId?" pop":""));
     b.style.top="calc("+r.a+" * var(--hh) / "+PER_HOUR+" + 1px)";
     b.style.height="max(2px, calc("+len+" * var(--hh) / "+PER_HOUR+" - 2px))";
     b.dataset.a=r.a;
@@ -4342,7 +4903,8 @@ function dayColumn(date,person,editable){
   });
   var end=el("span",null,hourLabel(DAY_END));end.style.top="calc("+HOURS.length+" * var(--hh))";labs.appendChild(end);
   day.appendChild(labs);
-  var col=el("div","day-col"+(editable?" edit":""));
+  var manage=editable&&!COARSE;
+  var col=el("div","day-col"+(editable?" edit":"")+(editable&&!manage?" view":"")+(COARSE&&!manage?" dense":""));
   col.__notes=e&&e.notes||{};
   day.appendChild(col);
 
@@ -4376,6 +4938,9 @@ function dayColumn(date,person,editable){
   }
   var selSlot=sel&&sel.date===date&&sel.person===person?sel.slot:null;
   drawRuns(col,hours,editable,cycle,selSlot);
+  if(editable&&run&&date===todayISO()){
+    var lv=el("div","evt live "+run.kind);col.appendChild(lv);placeLive(lv);
+  }
   if(!editable)return day;
   if(selSlot!=null){
     selDelete=function(){
@@ -4391,13 +4956,17 @@ function dayColumn(date,person,editable){
   /* Nudge one edge of a block by 5 minutes. Growing takes the slot from
      whatever is there; shrinking hands it to a block touching that edge. */
   function nudge(r,edge,delta){
-    var h=Object.assign({},hours),last=SLOTS.length-1,na=r.a;
+    var h=Object.assign({},hours),last=SLOTS.length-1,a=r.a,b=r.b;
     var up=r.a>0?hours[SLOTS[r.a-1]]||"":"",dn=r.b<last?hours[SLOTS[r.b+1]]||"":"";
-    if(edge==="a"&&delta<0){if(r.a===0)return;h[SLOTS[r.a-1]]=r.v;na=r.a-1;}
-    else if(edge==="a"){if(r.a===r.b)return;if(up)h[SLOTS[r.a]]=up;else delete h[SLOTS[r.a]];na=r.a+1;}
-    else if(delta>0){if(r.b===last)return;h[SLOTS[r.b+1]]=r.v;}
-    else{if(r.a===r.b)return;if(dn)h[SLOTS[r.b]]=dn;else delete h[SLOTS[r.b]];}
-    select(na);commit(h);
+    /* One grid step: 5 minutes with a mouse, 15 on touch. */
+    for(var n=0;n<GS;n++){
+      if(edge==="a"&&delta<0){if(a===0)break;h[SLOTS[a-1]]=r.v;a--;}
+      else if(edge==="a"){if(a===b)break;if(up)h[SLOTS[a]]=up;else delete h[SLOTS[a]];a++;}
+      else if(delta>0){if(b===last)break;h[SLOTS[b+1]]=r.v;b++;}
+      else{if(a===b)break;if(dn)h[SLOTS[b]]=dn;else delete h[SLOTS[b]];b--;}
+    }
+    if(a===r.a&&b===r.b)return;
+    select(a);commit(h);
   }
   function selBar(r){
     var p=parseV(r.v),len=r.b-r.a+1;
@@ -4422,12 +4991,19 @@ function dayColumn(date,person,editable){
     top.appendChild(done);
     bar.appendChild(top);
 
+    if(COARSE){
+      var tb=el("button","sb-time");
+      tb.appendChild(el("b",null,spanText(r.a,r.b)));tb.appendChild(el("span",null,fmtDur(len)));tb.appendChild(el("i",null,"Change time"));
+      tb.onclick=function(){openAdd(date,r);};
+      bar.appendChild(tb);
+      return bar;
+    }
     var times=el("div","sb-row sb-times");
     function stepper(lab,edge,val){
       var w=el("div","sb-step");
       w.appendChild(el("span","sb-l",lab));
-      var m=el("button",null,"−");m.setAttribute("aria-label",lab+" "+STEP+" minutes earlier");m.onclick=function(){nudge(r,edge,-1);};
-      var pl=el("button",null,"+");pl.setAttribute("aria-label",lab+" "+STEP+" minutes later");pl.onclick=function(){nudge(r,edge,1);};
+      var m=el("button",null,"−");m.setAttribute("aria-label",lab+" "+STEP*GS+" minutes earlier");m.onclick=function(){nudge(r,edge,-1);};
+      var pl=el("button",null,"+");pl.setAttribute("aria-label",lab+" "+STEP*GS+" minutes later");pl.onclick=function(){nudge(r,edge,1);};
       w.appendChild(m);w.appendChild(el("b",null,val));w.appendChild(pl);
       return w;
     }
@@ -4438,10 +5014,12 @@ function dayColumn(date,person,editable){
     return bar;
   }
 
-  function idxAt(y){
+  function rawAt(y){
     var r=col.getBoundingClientRect();
     return Math.max(0,Math.min(SLOTS.length-1,Math.floor((y-r.top)/(r.height/SLOTS.length))));
   }
+  /* The grid line at or above y: every 5 minutes, or every 15 on touch. */
+  function idxAt(y){return Math.floor(rawAt(y)/GS)*GS;}
   function preview(d){
     var h;
     if(d.mode==="paint")h=fill(Object.assign({},hours),d.start,d.cur,mk("s",d.nid,""));
@@ -4489,9 +5067,15 @@ function dayColumn(date,person,editable){
     tip.textContent=spanText(lo,hi)+" · "+fmtDur(hi-lo+1);
   }
   function update(y){
-    var i=idxAt(y);
-    if(i===drag.cur)return;
-    drag.cur=i;drag.moved=true;
+    var i=idxAt(y),d=drag,c=i,last=SLOTS.length-1;
+    /* The far edge of the step under the finger, so a block always covers
+       whole steps. */
+    if(d.mode==="paint"){
+      if(i<d.s0){d.start=Math.min(last,d.s0+GS-1);c=i;}
+      else{d.start=d.s0;c=Math.min(last,i+GS-1);}
+    }else if(d.mode==="resize")c=i>=d.anchor?Math.min(last,i+GS-1):i;
+    if(c===d.cur)return;
+    drag.cur=c;drag.moved=true;
     drawRuns(col,preview(drag),true,cycle,drag.selRun?drag.run.a:null);
     showTip(drag);
   }
@@ -4532,7 +5116,7 @@ function dayColumn(date,person,editable){
     }
     else if(d.touch&&sel){sel=null;selDelete=null;render();}
     else{
-      /* A tap on empty space drops in an hour, stopping short of the next block. */
+      /* A click on empty space drops in an hour, stopping short of the next block. */
       var end=d.start;
       while(end-d.start<PER_HOUR-1&&end+1<SLOTS.length&&!hours[SLOTS[end+1]])end++;
       commitSignal(fill(Object.assign({},hours),d.start,end,mk("s",d.nid,"")),d.start);
@@ -4551,15 +5135,23 @@ function dayColumn(date,person,editable){
       if(btn.classList.contains("split")){split(hit);return;}
       select(at);render();openAreaMenu(date,person,at,btn.classList.contains("det"));return;
     }
-    var i=idxAt(ev.clientY);
-    var run=runAt(runsOf(hours),i);
+    if(!manage){
+      /* Touch: the column is compact, so nothing is drawn or dragged here.
+         A tap picks a block (its bar has every change); a tap elsewhere lets go. */
+      var th=runAt(runsOf(hours),rawAt(ev.clientY));
+      if(th){select(th.a);render();}
+      else if(sel){sel=null;selDelete=null;render();}
+      return;
+    }
+    var raw=rawAt(ev.clientY),i=Math.floor(raw/GS)*GS;
+    var run=runAt(runsOf(hours),raw);
     var grip=ev.target.closest&&ev.target.closest(".grip");
-    var d={id:ev.pointerId,start:i,cur:i,run:run,moved:false,x0:ev.clientX,y0:ev.clientY,lastY:ev.clientY,armed:false,
+    var d={id:ev.pointerId,start:i,s0:i,cur:run?i:Math.min(SLOTS.length-1,i+GS-1),run:run,moved:false,x0:ev.clientX,y0:ev.clientY,lastY:ev.clientY,armed:false,
       mode:run?(grip?"resize":"move"):"paint",nid:sid(),touch:ev.pointerType==="touch",
       selRun:!!(run&&sel&&sel.date===date&&sel.person===person&&sel.slot>=run.a&&sel.slot<=run.b)};
     if(d.mode==="resize"){
       var top=grip.dataset.edge==="top";
-      d.anchor=top?run.b:run.a;
+      d.anchor=top?run.b:run.a;d.cur=top?run.a:run.b;
       if(top&&run.a>0)d.up=hours[SLOTS[run.a-1]]||"";
       if(!top&&run.b<SLOTS.length-1)d.dn=hours[SLOTS[run.b+1]]||"";
     }

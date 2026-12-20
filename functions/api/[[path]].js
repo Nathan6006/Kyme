@@ -47,8 +47,7 @@
 
 import {
   USERNAME, str, b64, unb64, hashPassword, sameString, getUser, getSocial, getPrefs, hour, validTz,
-  monthsOf, toMidnightDays, cleanReminders, cleanGroups, applyOps, keptOps,
-} from "../../shared/store.js";
+  monthsOf, toMidnightDays, cleanReminders, cleanGroups, applyOps, keptOps, goodPct } from "../../shared/store.js";
 import { getPush, addDevice, removeDevice, setChoices, deliver, notifyRequest, notifyPoke, afterSave, TEXT } from "../../shared/notify.js";
 
 const MAX_BLOCKS = 80;
@@ -126,7 +125,7 @@ const putUser = (env, user) => env.LEDGER.put(`user:${user.username}`, JSON.stri
 
 const putSocial = (env, name, s) => env.LEDGER.put(`social:${name}`, JSON.stringify(s));
 
-const publicMe = (user, social, prefs) => ({ username: user.username, ...social, ...(prefs ? { day: prefs.day, ...(prefs.tz ? { tz: prefs.tz } : {}) } : {}) });
+const publicMe = (user, social, prefs) => ({ username: user.username, ...social, ...(prefs ? { day: prefs.day, ...(prefs.tz ? { tz: prefs.tz } : {}), ...(prefs.good ? { good: prefs.good } : {}) } : {}) });
 
 /* Where your day starts and ends, as clock hours 0-23. Equal means a full
    24 hours; otherwise it runs from start up to end, past midnight if needed. */
@@ -136,8 +135,13 @@ async function setPrefs(request, env, me) {
   const d = body.day || {};
   if (hour(d.start) == null || hour(d.end) == null) return json({ error: "bad_day" }, 400);
   const prefs = { day: { start: d.start, end: d.end } };
-  const tz = validTz(body.tz) || (await getPrefs(env, me.username)).tz;
+  const was = await getPrefs(env, me.username);
+  const tz = validTz(body.tz) || was.tz;
   if (tz) prefs.tz = tz;
+  /* The good-day line: kept as it was unless this request sets it. */
+  if (body.good !== undefined && goodPct(body.good) == null) return json({ error: "bad_good" }, 400);
+  const good = goodPct(body.good) || was.good;
+  if (good) prefs.good = good;
   await env.LEDGER.put(`prefs:${me.username}`, JSON.stringify(prefs));
   return json({ me: publicMe(me, await getSocial(env, me.username), prefs) });
 }
