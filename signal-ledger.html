@@ -604,9 +604,6 @@ body:has(.selbar) .fab,body:has(.sheet) .fab,body:has(.areamenu) .fab,.panes[dat
 .sb-time span{font-family:var(--f-mono);font-size:12px;color:var(--ink-3)}
 .sb-time i{margin-left:auto;font-style:normal;font-size:13px;font-weight:600;color:var(--ink-2);text-decoration:underline;text-underline-offset:2px}
 .trk-start{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.trk-note{font-size:12.5px;color:var(--ink-3)}
-.trk-note .trk-link{font-size:inherit}
-.trk-link{align-self:flex-start;border:0;background:none;padding:0;font:inherit;font-size:12.5px;color:var(--ink-3);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .trk.on{--k:var(--signal);border-color:color-mix(in srgb,var(--k) 45%,transparent);background:color-mix(in srgb,var(--k) 9%,var(--panel))}
 .trk.on.n{--k:var(--noise)}
 .trk-live{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--k);font-weight:600}
@@ -722,7 +719,6 @@ button.dateread:hover,button.dateread[aria-expanded=true]{background:var(--panel
   .trk-acts{flex:none}.trk-acts .stop{min-width:170px}
   .trk-start .trk-b,.trk-b.stop{height:44px}
   .trk:not(.on){justify-content:flex-start}
-  .trk-link{align-self:center}
 }
 @media (max-width:520px){.trk{padding:14px;gap:14px}.trk-acts .stop{flex-basis:100%}.trk-acts .trk-b:not(.stop){flex:1}.trk-btns{flex:1}.trk-btns .trk-b{flex:1}}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2)}
@@ -3301,7 +3297,6 @@ function openFromLink(href){
     state.scoreWho="them";state.scoreDate=todayISO();
   }
   if(v)goSection(v);else render();
-  if(u.searchParams.get("run")==="stop"){runLoad();runStop();}
 }
 
 /* How to hook kyme up to Claude. The connector's address comes from the
@@ -4529,39 +4524,20 @@ function popBlock(id){popId=id;setTimeout(function(){if(popId===id)popId=null;},
 function runStart(kind,t0){
   run={who:state.me,kind:kind,t0:t0||Date.now()};runSave();
   if(navigator.vibrate)try{navigator.vibrate(8);}catch(e){}
-  runNotify();render();
+  render();
 }
 function runStop(next){
   if(!run)return;
   var r=run,now=Date.now();
-  run=null;runSave();runUnnotify();
+  run=null;runSave();
   var done=markSpan(r.t0,now,r.kind);
-  if(next){run={who:state.me,kind:next,t0:Math.round(now/Q5)*Q5>r.t0?Math.round(now/Q5)*Q5:now};if(run.t0>now)run.t0=now;runSave();runNotify();}
+  if(next){run={who:state.me,kind:next,t0:Math.round(now/Q5)*Q5>r.t0?Math.round(now/Q5)*Q5:now};if(run.t0>now)run.t0=now;runSave();}
   afterMark(done,r.kind);
 }
 function runDiscard(){
   var r=run;if(!r)return;
-  run=null;runSave();runUnnotify();render();
-  toast("Timer discarded",["Undo",function(){if(run)return;run=r;runSave();runNotify();render();}]);
-}
-/* A quiet notification while the timer runs, so it shows on the lock screen
-   and in the shade. Android adds a Stop button; iPhone opens the app. */
-function runNotify(){
-  if(!run||!("Notification" in window)||Notification.permission!=="granted"||!("serviceWorker" in navigator))return;
-  var r=run;
-  swReg().then(function(reg){
-    if(run!==r)return;
-    var o={body:"Running since "+clockLabel(r.t0)+". Open kyme to stop and mark it.",tag:"kyme-run",icon:"/kyme-any-192.png",
-      silent:true,requireInteraction:true,timestamp:r.t0,data:{url:"/?view=score"}};
-    if(Notification.maxActions>0)o.actions=[{action:"stop",title:"Stop and mark"}];
-    return reg.showNotification(STATE_LABEL[r.kind]+" timer",o);
-  }).catch(function(){});
-}
-function runUnnotify(){
-  if(!("serviceWorker" in navigator))return;
-  navigator.serviceWorker.getRegistration("/").then(function(reg){
-    return reg&&reg.getNotifications?reg.getNotifications({tag:"kyme-run"}):[];
-  }).then(function(ns){(ns||[]).forEach(function(n){n.close();});}).catch(function(){});
+  run=null;runSave();render();
+  toast("Timer discarded",["Undo",function(){if(run)return;run=r;runSave();render();}]);
 }
 function runClock(ms){
   var s=Math.max(0,Math.floor(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
@@ -4614,13 +4590,6 @@ function trackCard(){
     acts.appendChild(btn(other,"Switch to "+STATE_LABEL[other].toLowerCase(),function(){runStop(other);}));
     acts.appendChild(btn("quiet","Discard",runDiscard));
     c.appendChild(acts);
-    if("Notification" in window&&Notification.permission==="default"&&"serviceWorker" in navigator){
-      var lk=el("button","trk-link","Show the timer on my lock screen");
-      lk.onclick=function(){swReg().catch(function(){});Notification.requestPermission().then(function(p){if(p==="granted")runNotify();render();});};
-      c.appendChild(lk);
-    }else if("Notification" in window&&Notification.permission==="denied"){
-      c.appendChild(el("div","trk-note","Notifications are off for kyme, so nothing shows on the lock screen"));
-    }
     return c;
   }
   var st=el("div","trk-start");
