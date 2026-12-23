@@ -544,7 +544,7 @@ body:has(.areamenu) .selbar,body:has(.dragtip) .selbar{display:none}
 .evt.s{--c:var(--signal)}.evt.n{--c:var(--noise)}
 .evt{transition:background-color .16s,box-shadow .16s}
 .evt.sel{background:color-mix(in srgb,var(--c) 32%,var(--panel));box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent),0 12px 26px -10px rgba(0,0,0,.5);left:1px;right:3px}
-/* Label menu: one tidy column; likely labels first, number keys pick. */
+/* Label menu: one tidy column; number keys pick. */
 .areamenu{--c:var(--signal)}.areamenu.noise{--c:var(--noise)}
 .areamenu{width:300px;padding:8px}
 .am-head{align-items:center;padding:4px 6px 8px}
@@ -565,9 +565,11 @@ body:has(.areamenu) .selbar,body:has(.dragtip) .selbar{display:none}
 .areamenu.sheet .am-opt .am-name{min-height:46px}
 .areamenu.sheet .am-opt .am-name span{font-size:16px}
 .am-opt.cur .am-name span::after{content:"  ✓"}
-.am-sec{font-size:11.5px;color:var(--ink-3);padding:6px 6px 2px}
-.am-sec~.am-sec{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
-.am-sec+.am-opt{box-shadow:none}
+.am-kind{display:flex;gap:3px;background:var(--panel-2);border-radius:10px;padding:3px;margin:0 0 6px}
+.duemenu .am-kind button{flex:1;justify-content:center;text-align:center;padding:6px 8px;border-radius:8px;font-size:13px;font-weight:600;color:var(--ink-3);background:none}
+.duemenu .am-kind button.on.s{background:color-mix(in srgb,var(--signal) 22%,var(--panel));color:var(--signal)}
+.duemenu .am-kind button.on.n{background:color-mix(in srgb,var(--noise) 22%,var(--panel));color:var(--noise)}
+.areamenu.sheet .am-kind button{min-height:40px}
 .am-opt .am-name kbd{flex:none;width:17px;height:17px;display:grid;place-items:center;border:1px solid var(--line-2);border-radius:5px;font-family:var(--f-mono);font-size:10.5px;color:var(--ink-3);margin-right:9px}
 .am-opt .am-name{justify-content:flex-start}
 .am-opt .am-name span{flex:1}
@@ -5158,23 +5160,6 @@ function removedLabels(person,kind){return labelList(person,kind).filter(functio
 function sortedAreas(person,kind){
   return liveLabels(person,kind).sort(function(a,b){return b.uses-a.uses||a.name.localeCompare(b.name);});
 }
-/* The labels this stretch most likely is: what you were just doing, then what
-   you usually do at this hour (last four weeks). At most three. */
-function likelyLabels(date,person,r,kind){
-  var score={},mid=(r.a+r.b)/2,i,d,runs;
-  runs=runsOf(combined(getEntry(date,person)));
-  var prev=null;
-  runs.forEach(function(x){if(x.b<=r.a&&kindOf(x.v)===kind&&areaOf(x.v))prev=x;});
-  if(prev&&r.a-prev.b<=PER_HOUR*2)score[areaOf(prev.v)]=4;
-  for(i=1;i<=28;i++){
-    d=getEntry(shift(date,-i),person);if(!d)continue;
-    runsOf(combined(d)).forEach(function(x){
-      var n=areaOf(x.v);if(!n||kindOf(x.v)!==kind)return;
-      if(x.a<=mid+PER_HOUR&&x.b>=mid-PER_HOUR)score[n]=(score[n]||0)+1;
-    });
-  }
-  return Object.keys(score).filter(function(n){return score[n]>=2;}).sort(function(a,b){return score[b]-score[a]||a.localeCompare(b);}).slice(0,3);
-}
 function useArea(person,name,kind){
   var list=labelList(person,kind),low=name.toLowerCase();
   for(var i=0;i<list.length;i++)if(list[i].name.toLowerCase()===low){
@@ -5206,6 +5191,20 @@ function tagRun(date,person,slot,name){
     if(old||name)markTasksDirty(person);
   }
   var sp=splitCombined(fill(c,r.a,r.b,mk(kindOf(r.v),parseV(r.v).id||sid(),name)));
+  en.hours=sp.hours;en.areas=sp.areas;en.segs=sp.segs;en.notes=normNotes(en.notes,en.segs);
+  markDirty(key(date,person));
+  sel={date:date,person:person,slot:slot};
+  render();
+}
+
+/* Switch a block between signal and noise. Its label belongs to the old
+   side, so it is dropped and gives back its use. */
+function flipRun(date,person,slot){
+  var en=ensure(date,person),c=combined(en),r=runAt(runsOf(c),slot);
+  if(!r)return;
+  var p=parseV(r.v);
+  if(p.area){dropUse(person,p.area,p.kind);markTasksDirty(person);}
+  var sp=splitCombined(fill(c,r.a,r.b,mk(p.kind==="s"?"n":"s",p.id||sid(),"")));
   en.hours=sp.hours;en.areas=sp.areas;en.segs=sp.segs;en.notes=normNotes(en.notes,en.segs);
   markDirty(key(date,person));
   sel={date:date,person:person,slot:slot};
@@ -5244,7 +5243,7 @@ var lastPtr=null;
 ["pointerdown","pointermove","pointerup"].forEach(function(t){
   document.addEventListener(t,function(ev){if(ev.pointerType==="mouse")lastPtr={x:ev.clientX,y:ev.clientY,t:Date.now()};},true);
 });
-function openAreaMenu(date,person,slot,toDetails){
+function openAreaMenu(date,person,slot,toDetails,pos){
   closeAreaMenu(true);
   if(person!==state.me)return;
   var anchor=document.querySelector(".day-col.edit .evt.sel");
@@ -5256,6 +5255,19 @@ function openAreaMenu(date,person,slot,toDetails){
   head.appendChild(el("b",null,"What was this?"));
   head.appendChild(el("span",null,spanText(r.a,r.b)));
   m.appendChild(head);
+  /* Signal or noise, switchable here; the menu stays where it is. */
+  var kd=el("div","am-kind");kd.setAttribute("role","group");kd.setAttribute("aria-label","Signal or noise");
+  ["s","n"].forEach(function(k){
+    var kb=el("button",k+(k===kind?" on":""),STATE_LABEL[k]);
+    kb.setAttribute("aria-pressed",k===kind?"true":"false");
+    kb.onclick=function(){
+      if(k===kind)return;
+      var at=m.classList.contains("sheet")?null:{left:m.style.left,top:m.style.top};
+      closeAreaMenu(true);flipRun(date,person,slot);openAreaMenu(date,person,slot,false,at);
+    };
+    kd.appendChild(kb);
+  });
+  m.appendChild(kd);
   var inp=document.createElement("input");
   inp.type="text";inp.maxLength=60;inp.autocomplete="off";inp.className="am-in";
   inp.setAttribute("aria-label","What were you working on");
@@ -5279,22 +5291,13 @@ function openAreaMenu(date,person,slot,toDetails){
     else if(ev.key==="Escape"){ev.preventDefault();ev.stopPropagation();closeAreaMenu();}
   };
 
-  var likely=likelyLabels(date,person,r,kind);
   function pick(name){closeAreaMenu(true);tagRun(date,person,slot,name);}
   function light(){opts.forEach(function(o,i){o.el.classList.toggle("hi",i===hi);});}
   function draw(){
     var q=inp.value.trim(),low=q.toLowerCase(),exact=false;
     list.innerHTML="";opts=[];
-    var all=sortedAreas(person,kind),top=[];
-    if(!low){
-      var byName={};all.forEach(function(a){byName[a.name]=a;});
-      top=likely.map(function(n){return byName[n];}).filter(Boolean);
-      if(top.length&&top.length<all.length)all=top.concat(all.filter(function(a){return top.indexOf(a)<0;}));
-      else top=[];
-    }
-    all.forEach(function(a,ai){
-      if(top.length&&ai===0)list.appendChild(el("div","am-sec","Likely"));
-      if(top.length&&ai===top.length)list.appendChild(el("div","am-sec","All"));
+    var all=sortedAreas(person,kind);
+    all.forEach(function(a){
       if(low&&a.name.toLowerCase().indexOf(low)<0)return;
       if(a.name.toLowerCase()===low)exact=true;
       var row=el("div","am-opt"+(a.name===current?" cur":""));row.setAttribute("role","option");
@@ -5389,7 +5392,8 @@ function openAreaMenu(date,person,slot,toDetails){
     left=Math.max(8,Math.min(window.innerWidth-w-8,left));
     /* No room below: slide up just enough, staying beside the cursor. */
     if(top+h>window.innerHeight-8)top=Math.max(8,window.innerHeight-h-8);
-    m.style.left=(left+window.scrollX)+"px";m.style.top=(top+window.scrollY)+"px";
+    if(pos){m.style.left=pos.left;m.style.top=pos.top;}
+    else{m.style.left=(left+window.scrollX)+"px";m.style.top=(top+window.scrollY)+"px";}
   }
 
   /* Closing from a click elsewhere: redraw after that click has run its course. */
