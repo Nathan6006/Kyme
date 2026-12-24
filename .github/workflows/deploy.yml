@@ -1,6 +1,8 @@
-# Deploys the site to Cloudflare Pages on every push to main.
-# The page is rebuilt from signal-ledger.html here, so a stale
-# public/index.html in the commit cannot ship.
+# Deploys the site to Cloudflare Pages, and the Claude connector (mcp/) as
+# a Worker, on every push to main. The page is rebuilt from
+# signal-ledger.html here, so a stale public/index.html in the commit cannot
+# ship. The connector job needs the API token to allow Workers edits too; its
+# secrets (CONSENT_SECRET, VAPID_*) live on the Worker and carry over.
 name: Deploy
 
 on:
@@ -30,3 +32,22 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy --project-name=usekyme --branch=main
+
+  connector:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install connector dependencies
+        run: npm ci
+        working-directory: mcp
+
+      - name: Deploy the connector Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: mcp
+          command: deploy
