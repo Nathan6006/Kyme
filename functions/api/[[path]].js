@@ -47,14 +47,13 @@
 
 import {
   USERNAME, str, b64, unb64, hashPassword, sameString, getUser, getSocial, getPrefs, hour, validTz,
-  monthsOf, toMidnightDays, cleanReminders, cleanGroups, applyOps, keptOps, goodPct } from "../../shared/store.js";
-import { getPush, addDevice, removeDevice, setChoices, deliver, notifyRequest, notifyPoke, afterSave, TEXT } from "../../shared/notify.js";
+  monthsOf, toMidnightDays, cleanReminders, cleanGroups, cleanAreaList, applyOps, keptOps, goodPct } from "../../shared/store.js";
+import { getPush, addDevice, removeDevice, setChoices, deliver, afterSave, TEXT } from "../../shared/notify.js";
+import { friendAction, pokeFriend } from "../../shared/social.js";
 
 const MAX_BLOCKS = 80;
 const MAX_TEXT = 240;
 const MAX_TASKS = 4000;
-const MAX_AREAS = 200;
-const MAX_FRIENDS = 200;
 const PBKDF2_ITER = 100000; // the most Workers allows
 const SESSION_DAYS = 60;
 const COOKIE = "sl_session";
@@ -122,8 +121,6 @@ async function currentUser(request, env) {
 /* ---------------- users ---------------- */
 
 const putUser = (env, user) => env.LEDGER.put(`user:${user.username}`, JSON.stringify(user));
-
-const putSocial = (env, name, s) => env.LEDGER.put(`social:${name}`, JSON.stringify(s));
 
 const publicMe = (user, social, prefs) => ({ username: user.username, ...social, ...(prefs ? { day: prefs.day, ...(prefs.tz ? { tz: prefs.tz } : {}), ...(prefs.good ? { good: prefs.good } : {}) } : {}) });
 
@@ -224,55 +221,12 @@ async function changePassword(request, env, user) {
 
 /* ---------------- friends ---------------- */
 
-const without = (list, name) => (list || []).filter((n) => n !== name);
-const withName = (list, name) => ((list || []).includes(name) ? list : [...(list || []), name].slice(0, MAX_FRIENDS));
-
 async function friends(request, env, me, waitUntil) {
   const body = await readBody(request);
   if (!body) return json({ error: "bad_json" }, 400);
-  const action = body.action;
-  const name = str(body.username, 40).trim().toLowerCase();
-  if (name === me.username) return json({ error: "thats_you" }, 400);
-  if (!(await getUser(env, name))) return json({ error: "no_such_user" }, 404);
-  const [mine, them] = await Promise.all([getSocial(env, me.username), getSocial(env, name)]);
-  const done = () => json({ me: publicMe(me, mine) });
-
-  const link = () => {
-    mine.friends = withName(mine.friends, name);
-    them.friends = withName(them.friends, me.username);
-    mine.incoming = without(mine.incoming, name);
-    mine.outgoing = without(mine.outgoing, name);
-    them.incoming = without(them.incoming, me.username);
-    them.outgoing = without(them.outgoing, me.username);
-  };
-
-  if (action === "request") {
-    if (mine.friends.includes(name)) return done();
-    // They already asked you: asking back is the same as accepting.
-    if (mine.incoming.includes(name)) link();
-    else {
-      const fresh = !them.incoming.includes(me.username);
-      mine.outgoing = withName(mine.outgoing, name);
-      them.incoming = withName(them.incoming, me.username);
-      if (fresh) waitUntil(notifyRequest(env, name, me.username).catch(() => 0));
-    }
-  } else if (action === "accept") {
-    if (!mine.incoming.includes(name)) return json({ error: "no_request" }, 400);
-    link();
-  } else if (action === "decline") {
-    mine.incoming = without(mine.incoming, name);
-    them.outgoing = without(them.outgoing, me.username);
-  } else if (action === "cancel") {
-    mine.outgoing = without(mine.outgoing, name);
-    them.incoming = without(them.incoming, me.username);
-  } else if (action === "remove") {
-    mine.friends = without(mine.friends, name);
-    them.friends = without(them.friends, me.username);
-  } else {
-    return json({ error: "bad_action" }, 400);
-  }
-  await Promise.all([putSocial(env, me.username, mine), putSocial(env, name, them)]);
-  return done();
+  const r = await friendAction(env, me.username, body.action, body.username, waitUntil);
+  if (r.error) return json({ error: r.error }, r.status);
+  return json({ me: publicMe(me, r.mine) });
 }
 
 /* ---------------- ledger ---------------- */
@@ -323,26 +277,6 @@ function cleanNotes(v, segs) {
   for (const id of Object.keys(v)) {
     const t = str(v[id], 200);
     if (live.has(id) && t.trim()) out[id] = t;
-  }
-  return out;
-}
-
-// A label removed from the menu keeps `deletedAt` and stays for this long so
-// it can be undone; after that it's dropped the next time the list is saved.
-const LABEL_GRACE_MS = 3 * 60 * 60 * 1000;
-
-function cleanAreaList(v) {
-  if (!Array.isArray(v)) return [];
-  const seen = new Set();
-  const out = [];
-  const now = Date.now();
-  for (const a of v.slice(0, MAX_AREAS)) {
-    const name = str(a && a.name, 60).trim();
-    if (!name || seen.has(name.toLowerCase())) continue;
-    const at = typeof a.deletedAt === "string" ? Date.parse(a.deletedAt) : NaN;
-    if (!isNaN(at) && now - at >= LABEL_GRACE_MS) continue;
-    seen.add(name.toLowerCase());
-    out.push({ name, uses: Math.max(0, Math.floor(Number(a.uses) || 0)), ...(!isNaN(at) ? { deletedAt: new Date(at).toISOString() } : {}) });
   }
   return out;
 }
@@ -485,7 +419,7 @@ async function writeLedger(request, env, me, waitUntil) {
     // A page from before the noise menu existed leaves it out: keep the stored one.
     let noise = Array.isArray(l.noiseAreas) ? cleanAreaList(l.noiseAreas) : null;
     if (!noise && prev && Array.isArray(prev.noiseAreas)) noise = prev.noiseAreas;
-    const list = { items: cleanReminders(l.items), groups: cleanGroups(l.groups) };
+    const list = { items: cleanReminders(l.items), groups: cleanGroups(l.groups), areas: cleanAreaList(l.areas), noiseAreas: noise };
     // Changes made through the connector after the copy this page started from.
     const base = typeof l.base === "string" && l.base ? l.base : null;
     const ops = keptOps(prev && prev.ops);
@@ -494,7 +428,7 @@ async function writeLedger(request, env, me, waitUntil) {
     if (prev && prev.updatedAt && tasksAt <= prev.updatedAt) tasksAt = new Date(Date.parse(prev.updatedAt) + 1).toISOString();
     await env.LEDGER.put(
       `tasks:${me.store}`,
-      JSON.stringify({ items: cleanReminders(list.items), groups: cleanGroups(list.groups), migrated: !!l.migrated, ...(l.general ? { general: true } : {}), areas: cleanAreaList(l.areas), ...(noise ? { noiseAreas: noise } : {}), ...(ops.length ? { ops } : {}), updatedAt: tasksAt }),
+      JSON.stringify({ items: cleanReminders(list.items), groups: cleanGroups(list.groups), migrated: !!l.migrated, ...(l.general ? { general: true } : {}), areas: cleanAreaList(list.areas), ...(list.noiseAreas ? { noiseAreas: cleanAreaList(list.noiseAreas) } : {}), ...(ops.length ? { ops } : {}), updatedAt: tasksAt }),
     );
   }
   // A saved day may have put you ahead of a friend: tell them.
@@ -537,13 +471,8 @@ async function writePush(request, env, me) {
 async function poke(request, env, me) {
   const body = await readBody(request);
   if (!body) return json({ error: "bad_json" }, 400);
-  const name = str(body.username, 40).trim().toLowerCase();
-  const social = await getSocial(env, me.username);
-  if (!social.friends.includes(name)) return json({ error: "not_friends" }, 403);
-  const key = `poked:${me.username}:${name}`;
-  if (await env.LEDGER.get(key)) return json({ error: "too_soon" }, 429);
-  const r = await notifyPoke(env, name, me.username);
-  if (r.sent) await env.LEDGER.put(key, "1", { expirationTtl: 1800 });
+  const r = await pokeFriend(env, me.username, body.username);
+  if (r.error) return json({ error: r.error }, r.status);
   return json({ ok: true, ...r });
 }
 

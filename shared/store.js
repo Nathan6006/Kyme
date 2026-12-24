@@ -7,6 +7,7 @@
 
 export const MAX_REMINDERS = 400;
 export const MAX_GROUPS = 100;
+export const MAX_AREAS = 200;
 export const USERNAME = /^[a-z0-9_]{3,20}$/;
 
 export const str = (v, cap) => (typeof v === "string" ? v.slice(0, cap) : "");
@@ -223,6 +224,26 @@ export function cleanGroups(v) {
     .filter((g) => g.id);
 }
 
+// A label removed from the menu keeps `deletedAt` and stays for this long so
+// it can be undone; after that it's dropped the next time the list is saved.
+export const LABEL_GRACE_MS = 3 * 60 * 60 * 1000;
+
+export function cleanAreaList(v) {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set();
+  const out = [];
+  const now = Date.now();
+  for (const a of v.slice(0, MAX_AREAS)) {
+    const name = str(a && a.name, 60).trim();
+    if (!name || seen.has(name.toLowerCase())) continue;
+    const at = typeof a.deletedAt === "string" ? Date.parse(a.deletedAt) : NaN;
+    if (!isNaN(at) && now - at >= LABEL_GRACE_MS) continue;
+    seen.add(name.toLowerCase());
+    out.push({ name, uses: Math.max(0, Math.floor(Number(a.uses) || 0)), ...(!isNaN(at) ? { deletedAt: new Date(at).toISOString() } : {}) });
+  }
+  return out;
+}
+
 /* The page saves the whole list at once, from the copy it last read. Changes
    made elsewhere (the connector) are logged as ops on the stored list, each
    with the time it happened; when a page saves, every op newer than the copy
@@ -231,6 +252,7 @@ export function cleanGroups(v) {
 const OPS_KEEP_MS = 7 * 864e5;
 const OPS_MAX = 300;
 const TASK_FIELDS = ["text", "due", "group", "done", "doneAt", "pin", "unpin"];
+const GROUP_FIELDS = ["name", "parent", "color", "collapsed"];
 
 export function applyOps(list, ops, base) {
   let n = 0;
@@ -246,6 +268,35 @@ export function applyOps(list, ops, base) {
       list.items = list.items.filter((x) => x.id !== o.id);
     } else if (o.kind === "addGroup") {
       if (o.group && !list.groups.some((g) => g.id === o.group.id)) list.groups.push({ ...o.group });
+    } else if (o.kind === "updateGroup") {
+      const g = list.groups.find((x) => x.id === o.id);
+      if (g) for (const f of GROUP_FIELDS) if (o.fields && f in o.fields) g[f] = o.fields[f];
+    } else if (o.kind === "deleteGroup") {
+      // The group and everything nested in it; its tasks go too, or up to General.
+      const gone = new Set([o.id]);
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const g of list.groups) if (!gone.has(g.id) && gone.has(g.parent)) { gone.add(g.id); grew = true; }
+      }
+      list.groups = list.groups.filter((g) => !gone.has(g.id));
+      if (o.keepTasks) for (const t of list.items) { if (gone.has(t.group)) t.group = ""; }
+      else list.items = list.items.filter((t) => !gone.has(t.group));
+    } else if (o.kind === "label") {
+      // A label menu ("areas" for signal, "noiseAreas" for noise): add a use
+      // (bringing a removed label back), take one away, rename, remove or restore.
+      const menu = list[o.which];
+      if (!Array.isArray(menu) || !o.name) continue;
+      const low = String(o.name).toLowerCase();
+      let a = menu.find((x) => x.name.toLowerCase() === low);
+      if (o.remove) { if (a) a.deletedAt = o.at; continue; }
+      if (!a) { if (o.rename) continue; a = { name: o.name, uses: 0 }; menu.push(a); }
+      if (o.rename) {
+        const clash = menu.find((x) => x !== a && x.name.toLowerCase() === o.rename.toLowerCase());
+        if (clash) { clash.uses += a.uses; menu.splice(menu.indexOf(a), 1); a = clash; delete a.deletedAt; }
+        else a.name = o.rename;
+      }
+      if (o.restore) delete a.deletedAt;
+      if (o.delta) { a.uses = Math.max(0, (a.uses || 0) + o.delta); if (o.delta > 0) delete a.deletedAt; }
     }
   }
   return n;
@@ -273,8 +324,51 @@ export async function changeTaskList(env, store, newOps) {
   applyOps(doc, stamped, null);
   doc.items = cleanReminders(doc.items);
   doc.groups = cleanGroups(doc.groups);
+  doc.areas = cleanAreaList(doc.areas);
+  if (Array.isArray(doc.noiseAreas)) doc.noiseAreas = cleanAreaList(doc.noiseAreas);
   doc.ops = keptOps([...(doc.ops || []), ...stamped]);
   doc.updatedAt = at;
   await env.LEDGER.put(`tasks:${store}`, JSON.stringify(doc));
   return doc;
+}
+
+/* ---------------- days ---------------- */
+
+/* Write whole stored days ({ "YYYY-MM-DD": entry in 5-minute slots }) from
+   outside the page. An open page only saves the days it changed, so these
+   stick unless that same day is being edited there right now. */
+export async function writeDays(env, store, days) {
+  const byMonth = new Map();
+  for (const date of Object.keys(days)) {
+    const m = date.slice(0, 7);
+    if (!byMonth.has(m)) byMonth.set(m, []);
+    byMonth.get(m).push(date);
+  }
+  const known = new Set(await monthsOf(env, store));
+  const fresh = [...byMonth.keys()].filter((m) => !known.has(m));
+  if (fresh.length) await env.LEDGER.put(`months:${store}`, JSON.stringify([...known, ...fresh].sort()));
+  const stamp = new Date().toISOString();
+  await Promise.all([...byMonth].map(async ([month, dates]) => {
+    const name = `ledger:${store}:${month}`;
+    const doc = (await env.LEDGER.get(name, "json")) || {};
+    for (const date of dates) {
+      const e = days[date];
+      const hours = {}, areas = {}, segs = {}, notes = {};
+      for (const k of Object.keys(e.hours || {})) {
+        if (e.hours[k] !== "s" && e.hours[k] !== "n") continue;
+        hours[k] = e.hours[k];
+        const a = str(e.areas && e.areas[k], 60).trim();
+        if (a) areas[k] = a;
+        const sg = e.segs && e.segs[k];
+        if (typeof sg === "string" && /^[a-z0-9]{1,12}$/.test(sg)) segs[k] = sg;
+      }
+      for (const id of new Set(Object.values(segs))) {
+        const t = str(e.notes && e.notes[id], 200);
+        if (t.trim()) notes[id] = t;
+      }
+      const was = doc[date] || {};
+      doc[date] = { step: 5, mid: 1, blocks: was.blocks || [], tasks: was.tasks || "", hours, areas, segs, notes, updatedAt: stamp };
+    }
+    await env.LEDGER.put(name, JSON.stringify(doc));
+  }));
 }

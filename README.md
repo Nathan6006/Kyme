@@ -11,10 +11,13 @@ Live at **https://usekyme.pages.dev**
 ## Claude connector
 
 `mcp/` is an MCP server (a Cloudflare Worker) that lets Claude, or any MCP
-client, read your scored days and task list and add, edit and complete tasks.
-Add its `/mcp` URL in Claude under Settings › Connectors › Add custom
-connector, then sign in with your kyme account. `shared/store.js` is the
-storage code it shares with the app's API.
+client, see and change everything you can in the app: score, edit and clear
+blocks; search past blocks; manage tasks, groups and both label menus; change
+your day hours, good-day line and notifications; and add, remove and poke
+friends (and read their scored days). Add its `/mcp` URL in Claude under
+Settings › Connectors › Add custom connector, then sign in with your kyme
+account. `shared/store.js` and `shared/social.js` are the code it shares with
+the app's API.
 
 Deploy it with `cd mcp && npm install && npx wrangler deploy`.
 

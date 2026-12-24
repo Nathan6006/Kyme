@@ -1,14 +1,20 @@
 /**
  * kyme connector: an MCP server so an AI chat (Claude on the web,
- * or any MCP client) can read your scored days and task list, and change
- * your tasks. It reads the same KV namespace as the app (`LEDGER`), through
- * shared/store.js, and signs people in with their app username and password
- * through OAuth 2.1 (`OAUTH_KV` holds clients, grants and tokens, hashed).
+ * or any MCP client) can see and change everything you can in the app:
+ * your scored days, labels, task list, groups, settings and friends. It
+ * reads the same KV namespace as the app (`LEDGER`), through shared/store.js,
+ * and signs people in with their app username and password through OAuth 2.1
+ * (`OAUTH_KV` holds clients, grants and tokens, hashed).
  *
- * Scopes: `read` (days, labels, notes, tasks, a friend's scored days) and
- * `write` (add, edit, complete and delete tasks). A token is tied to the
- * password version it was granted under, so changing your password cuts
- * every connection off.
+ * Scopes: `read` (days, labels, notes, tasks, settings, friends and a
+ * friend's scored days) and `write` (score and edit blocks; add, edit and
+ * delete tasks, groups and labels; change settings; add, accept and remove
+ * friends; poke them). A token is tied to the password version it was
+ * granted under, so changing your password cuts every connection off.
+ *
+ * Task, group and label changes go through the list's ops log (see
+ * shared/store.js) so a page saving an older copy keeps them. Days are
+ * written whole; a page only ever saves the days it changed.
  */
 
 import { OAuthProvider, AuthorizationError, CimdFetchError } from "@cloudflare/workers-oauth-provider";
@@ -17,11 +23,12 @@ import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
 import { env as workerEnv } from "cloudflare:workers";
 import { z } from "zod";
 import {
-  getUser, getSocial, getPrefs, readDays, readTaskList, changeTaskList, checkLogin,
-  nextDate, str,
+  getUser, getSocial, getPrefs, readDays, writeDays, readTaskList, changeTaskList, checkLogin,
+  nextDate, str, hour, goodPct,
 } from "../../shared/store.js";
-import { todayFor, daysBetween, viewSlots, tally, MINS } from "../../shared/days.js";
-import { runSchedule } from "../../shared/notify.js";
+import { todayFor, daysBetween, viewSlots, tally } from "../../shared/days.js";
+import { runSchedule, getPush, setChoices, afterSave, KINDS } from "../../shared/notify.js";
+import { friendAction, pokeFriend, FRIEND_ACTIONS } from "../../shared/social.js";
 
 /* ---------------- days ---------------- */
 
@@ -43,7 +50,8 @@ function clock(h, m) {
 }
 const fmtH = (h) => `${Math.round(h * 10) / 10}h`;
 
-function blocksOf(slots) {
+/* Runs of identical slots (same mark, block id and label), as slot indexes. */
+function runsOf(slots) {
   const out = [];
   for (let i = 0; i < slots.length; i++) {
     const x = slots[i];
@@ -52,15 +60,28 @@ function blocksOf(slots) {
     if (last && last.end === i && last.v === x.v && last.seg === x.seg && last.area === x.area) { last.end = i + 1; continue; }
     out.push({ v: x.v, seg: x.seg, area: x.area, note: x.note, from: i, end: i + 1, h: x.h, m: x.m });
   }
-  return out.map((b) => {
-    const e = slots[b.end] || { h: (slots[b.end - 1].h + (slots[b.end - 1].m === 55 ? 1 : 0)) % 24, m: (slots[b.end - 1].m + 5) % 60 };
-    return { from: clock(b.h, b.m), to: clock(e.h, e.m), kind: b.v === "s" ? "signal" : "noise", minutes: (b.end - b.from) * 5, label: b.area, note: b.note };
-  });
+  return out;
 }
+function endClock(slots, end) {
+  const e = slots[end] || { h: (slots[end - 1].h + (slots[end - 1].m === 55 ? 1 : 0)) % 24, m: (slots[end - 1].m + 5) % 60 };
+  return clock(e.h, e.m);
+}
+function blocksOf(slots) {
+  return runsOf(slots).map((b) => ({ from: clock(b.h, b.m), to: endClock(slots, b.end), kind: b.v === "s" ? "signal" : "noise", minutes: (b.end - b.from) * 5, label: b.area, note: b.note }));
+}
+const blockLine = (b) => `- ${b.from}–${b.to} ${b.kind} (${b.minutes}m)${b.label ? ` · ${b.label}` : ""}${b.note ? ` — ${b.note}` : ""}`;
 function dayLine(date, t, today) {
   const rel = date === today ? " (today)" : date === nextDate(today, -1) ? " (yesterday)" : "";
   if (t.p == null) return `${longDate(date)}${rel}: not scored`;
   return `${longDate(date)}${rel}: ${t.p}% signal (${fmtH(t.s)} signal, ${fmtH(t.n)} noise)`;
+}
+function dayText(days, d, prefs, today) {
+  const slots = viewSlots(days, d, prefs);
+  const t = tally(slots);
+  const lines = [dayLine(d, t, today) + (t.p != null ? ` — "${quip(t.p)}"` : ""), `Unscored: ${fmtH(t.total - t.s - t.n)} of a ${fmtH(t.total)} day (${clock(prefs.day.start, 0)} to ${clock(prefs.day.end, 0)}).`];
+  const bl = blocksOf(slots);
+  if (bl.length) lines.push("", "Blocks:", ...bl.map(blockLine));
+  return lines.join("\n");
 }
 
 function summarize(days, prefs, endDate, n) {
@@ -90,6 +111,112 @@ function streakOf(days, prefs, today) {
   return k;
 }
 
+/* ---------------- editing days ---------------- */
+
+const KIND = { signal: "s", noise: "n" };
+const KIND_NAME = { s: "signal", n: "noise" };
+const menuOf = (v) => (v === "n" ? "noiseAreas" : "areas");
+const sid = () => Math.random().toString(36).slice(2, 8) || "b";
+
+/* "9", "9:30", "9:30am", "930p", "21:05", "noon", "midnight" -> minutes after midnight. */
+function parseClock(s) {
+  const t = String(s).trim().toLowerCase().replace(/[\s.]+/g, "");
+  if (t === "noon") return 720;
+  if (t === "midnight") return 0;
+  const m = /^(\d{1,2})(?::?(\d{2}))?(a|am|p|pm)?$/.exec(t);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const mm = Number(m[2] || 0);
+  if (mm > 59) return null;
+  if (m[3]) { if (h < 1 || h > 12) return null; h = (h % 12) + (m[3][0] === "p" ? 12 : 0); }
+  else if (h > 24 || (h === 24 && mm)) return null;
+  return (h * 60 + mm) % 1440;
+}
+/* A clock time as a slot index into the day as the app shows it (which may
+   start at e.g. 5am and run past midnight), rounded to 5 minutes. An end
+   time may be the very end of the day. */
+function slotOf(s, prefs, isEnd) {
+  const mins = parseClock(s);
+  if (mins == null) return { error: `Couldn't read the time "${s}". Use e.g. 9:30am or 21:30.` };
+  const len = (((prefs.day.end - prefs.day.start + 24) % 24) || 24) * 12;
+  let i = (((Math.round(mins / 5) * 5) - prefs.day.start * 60 + 2880) % 1440) / 5;
+  if (isEnd && i === 0) i = 288;
+  if (isEnd ? i > len : i >= len) return { error: `${s} is outside your day (${clock(prefs.day.start, 0)} to ${clock(prefs.day.end, 0)}).` };
+  return { i };
+}
+function spanOf(from, to, prefs) {
+  const a = slotOf(from, prefs, false);
+  if (a.error) return a;
+  const b = slotOf(to, prefs, true);
+  if (b.error) return b;
+  if (b.i <= a.i) return { error: `${from}–${to} is empty, runs backwards, or crosses ${clock(prefs.day.start, 0)}, where your day starts. Split it across two dates.` };
+  return { a: a.i, b: b.i };
+}
+
+/* Change the slots of one day as the app shows it. `edit(slots)` gets the
+   day's slots ({ v, area, seg, note } each, editable in place; `note` is the
+   block's note and is written for its block id) and returns a message or
+   { error }. Writes back the stored dates it touched, keeps the label menus'
+   use counts in step, and tells friends you may have pulled ahead of. */
+async function editDay(user, date, edit) {
+  const prefs = await getPrefs(workerEnv, user.username);
+  const d = date || todayFor(prefs);
+  const days = await readDays(workerEnv, user);
+  const before = viewSlots(days, d, prefs);
+  const slots = before.map((x) => ({ ...x }));
+  const msg = await edit(slots, prefs, d);
+  if (msg && msg.error) return fail(msg.error);
+
+  // Back into stored dates: hours before the day's start live on the next date.
+  const touched = {};
+  const stored = (h) => (h >= prefs.day.start ? d : nextDate(d));
+  for (const date of new Set(slots.map((x) => stored(x.h)))) {
+    const e = days[date] || {};
+    touched[date] = { hours: { ...(e.hours || {}) }, areas: { ...(e.areas || {}) }, segs: { ...(e.segs || {}) }, notes: { ...(e.notes || {}) } };
+  }
+  slots.forEach((x) => {
+    const e = touched[stored(x.h)];
+    const k = `${x.h}:${String(x.m).padStart(2, "0")}`;
+    delete e.hours[k]; delete e.areas[k]; delete e.segs[k];
+    if (!x.v) return;
+    e.hours[k] = x.v;
+    if (x.area) e.areas[k] = x.area;
+    if (!x.seg) return;
+    e.segs[k] = x.seg;
+    if (x.note) e.notes[x.seg] = x.note; else delete e.notes[x.seg];
+  });
+  await writeDays(workerEnv, user.store, touched);
+
+  // A block that's gone gives its label's use back; a new one takes one.
+  const keys = (s) => new Set(runsOf(s).filter((r) => r.area).map((r) => `${r.v}|${r.seg}|${r.area}`));
+  const was = keys(before), now = keys(slots), ops = [];
+  const list = (await readTaskList(workerEnv, user.store)) || {};
+  const bump = (key, delta) => {
+    const [v, , ...rest] = key.split("|");
+    if (Array.isArray(list[menuOf(v)])) ops.push({ kind: "label", which: menuOf(v), name: rest.join("|"), delta });
+  };
+  for (const k of was) if (!now.has(k)) bump(k, -1);
+  for (const k of now) if (!was.has(k)) bump(k, 1);
+  if (ops.length) await changeTaskList(workerEnv, user.store, ops);
+  await afterSave(workerEnv, user.username).catch(() => 0);
+
+  return text(`${msg}\n\n${dayText({ ...days, ...touched }, d, prefs, todayFor(prefs))}`);
+}
+/* The label as it's spelled in the menu, if it's there already. */
+async function menuName(user, v, name) {
+  const want = str(name, 60).trim();
+  if (!want) return "";
+  const list = (await readTaskList(workerEnv, user.store)) || {};
+  const hit = (list[menuOf(v)] || []).find((a) => a.name.toLowerCase() === want.toLowerCase());
+  return hit ? hit.name : want;
+}
+function blockAt(slots, at, prefs) {
+  const s = slotOf(at, prefs, false);
+  if (s.error) return s;
+  const r = runsOf(slots).find((b) => s.i >= b.from && s.i < b.end);
+  return r || { error: `Nothing is scored at ${at}.` };
+}
+
 /* ---------------- tasks ---------------- */
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -103,10 +230,12 @@ function groupPath(groups, id) {
 function findGroup(groups, name) {
   const want = String(name || "").trim().toLowerCase();
   if (!want || want === "general" || want === "inbox") return { id: "" };
-  const exact = groups.find((g) => groupPath(groups, g.id).toLowerCase() === want) ||
+  const exact = groups.find((g) => g.id === name) ||
+    groups.find((g) => groupPath(groups, g.id).toLowerCase() === want) ||
     groups.find((g) => (g.name || "").toLowerCase() === want);
   return exact || null;
 }
+const groupList = (groups) => groups.map((x) => groupPath(groups, x.id)).join("; ") || "none";
 function dueLabel(due, today) {
   if (!due) return "";
   const d = daysBetween(today, due);
@@ -133,55 +262,95 @@ async function whoAmI() {
   if (!user || (user.pwv || 0) !== (props.pwv || 0)) throw new Error("This connection was signed out (the password changed). Reconnect the kyme connector.");
   return user;
 }
+/* A mutual friend's account, or { error }. Omitting the name picks your first friend. */
+async function friendOf(user, friend) {
+  const mine = await getSocial(workerEnv, user.username);
+  if (!mine.friends.length) return { error: "You have no friends added yet." };
+  const name = (friend || mine.friends[0]).trim().toLowerCase();
+  if (!mine.friends.includes(name)) return { error: `${name} isn't one of your friends. Friends: ${mine.friends.join(", ")}.` };
+  const [them, theirs] = await Promise.all([getUser(workerEnv, name), getSocial(workerEnv, name)]);
+  if (!them || !theirs.friends.includes(user.username)) return { error: `${name} isn't one of your friends.` };
+  return { them, name };
+}
+const ERRORS = {
+  thats_you: "That's you.", no_such_user: "There's no kyme account with that username.",
+  no_request: "They haven't sent you a request.", bad_action: "Unknown action.",
+  not_friends: "They aren't one of your friends.", too_soon: "You poked them in the last 30 minutes. Wait a bit.",
+};
 
 function createServer() {
   const server = new McpServer(
-    { name: "kyme", version: "1.0.0" },
+    { name: "kyme", version: "1.1.0" },
     {
       instructions:
-        "kyme is a day tracker. The user scores their day in 5-minute blocks as signal (time well spent) or noise (wasted), optionally with a label and a note; a day's score is signal as a share of scored time (67%+ is a good day). They keep one running task list in groups, with optional due dates and pins, and can compare days with friends. Dates are YYYY-MM-DD in the user's own day, which may start at e.g. 5am rather than midnight; leave the date out for today. Task ids come from get_tasks.",
+        "kyme is a day tracker. The user scores their day in 5-minute blocks as signal (time well spent) or noise (wasted), each block optionally with a label (from a signal menu and a noise menu) and a note; a day's score is signal as a share of scored time (67%+ is a good day, adjustable). They keep one running task list in nested groups, with optional due dates and pins, and can compare days with friends. Dates are YYYY-MM-DD in the user's own day, which may start at e.g. 5am rather than midnight (so 1am belongs to the day before); leave the date out for today. Times are clock times like 9:30am or 21:30. You can read and change everything: score_blocks, edit_block and clear_time for days; tasks, groups and labels; settings; friends. Task ids come from get_tasks. Call get_account first if you need today's date, the day's hours or friends' names. Scoring overwrites whatever was in that time, so read the day first when unsure.",
     },
   );
   const RO = { readOnlyHint: true, openWorldHint: false };
+  const EDIT = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+  const W = requireScopes("write");
+
+  /* ---------- reading ---------- */
+
+  server.registerTool("get_account", {
+    title: "Get account",
+    description: "Who you are and how kyme is set up: today's date, the hours your day runs, your time zone, your good-day line, friends and pending requests, and notification settings.",
+    inputSchema: z.object({}),
+    annotations: RO,
+  }, async () => {
+    const user = await whoAmI();
+    const [prefs, social, push] = await Promise.all([getPrefs(workerEnv, user.username), getSocial(workerEnv, user.username), getPush(workerEnv, user.username)]);
+    const today = todayFor(prefs);
+    const on = KINDS.filter((k) => push.kinds[k]), off = KINDS.filter((k) => !push.kinds[k]);
+    return text([
+      `Signed in as ${user.username}${user.createdAt ? ` (joined ${user.createdAt.slice(0, 10)})` : ""}.`,
+      `Today is ${today} (${longDate(today)}).`,
+      `Your day runs ${clock(prefs.day.start, 0)} to ${clock(prefs.day.end, 0)}${prefs.tz ? `, ${prefs.tz} time` : ""}. A good day is ${prefs.good || 67}%+ signal.`,
+      "",
+      `Friends: ${social.friends.join(", ") || "none"}.`,
+      `Requests to you: ${social.incoming.join(", ") || "none"}. Requests you sent: ${social.outgoing.join(", ") || "none"}.`,
+      "",
+      `Notifications: on ${push.subs.length} device${push.subs.length === 1 ? "" : "s"}. On: ${on.join(", ") || "none"}${off.length ? `; off: ${off.join(", ")}` : ""}. Score nudge at ${push.nudgeAt}, morning tasks at ${push.morningAt}.`,
+    ].join("\n"));
+  });
 
   server.registerTool("get_day", {
     title: "Get a day",
-    description: "One day's scored blocks in order (time range, signal or noise, label, note) and its totals and score. Defaults to today.",
-    inputSchema: z.object({ date: z.string().regex(ISO).optional().describe("YYYY-MM-DD; omit for today") }),
+    description: "One day's scored blocks in order (time range, signal or noise, label, note) and its totals and score: yours, or a friend's. Defaults to today.",
+    inputSchema: z.object({
+      date: z.string().regex(ISO).optional().describe("YYYY-MM-DD; omit for today"),
+      friend: z.string().optional().describe("A friend's username, to see their day instead"),
+    }),
     annotations: RO,
-  }, async ({ date }) => {
+  }, async ({ date, friend }) => {
     const user = await whoAmI();
-    const prefs = await getPrefs(workerEnv, user.username);
+    let who = user;
+    if (friend) { const f = await friendOf(user, friend); if (f.error) return fail(f.error); who = f.them; }
+    const prefs = await getPrefs(workerEnv, who.username);
     const today = todayFor(prefs);
-    const d = date || today;
-    const slots = viewSlots(await readDays(workerEnv, user), d, prefs);
-    const t = tally(slots);
-    const lines = [dayLine(d, t, today) + (t.p != null ? ` — "${quip(t.p)}"` : ""), `Unscored: ${fmtH(t.total - t.s - t.n)} of a ${fmtH(t.total)} day (${clock(prefs.day.start, 0)} to ${clock(prefs.day.end, 0)}).`];
-    const bl = blocksOf(slots);
-    if (bl.length) {
-      lines.push("", "Blocks:");
-      for (const b of bl) lines.push(`- ${b.from}–${b.to} ${b.kind} (${b.minutes}m)${b.label ? ` · ${b.label}` : ""}${b.note ? ` — ${b.note}` : ""}`);
-    }
-    return text(lines.join("\n"));
+    return text((friend ? `${who.username}'s day.\n` : "") + dayText(await readDays(workerEnv, who), date || today, prefs, today));
   });
 
   server.registerTool("get_summary", {
     title: "Summarize days",
-    description: "Scores over a stretch of days: each day's score, the average against the same stretch before it, hours by label for signal and for noise, best and worst days, the scoring streak, and which clock hours tend to go well.",
+    description: "Scores over a stretch of days: each day's score, the average against the same stretch before it, hours by label for signal and for noise, best and worst days, the scoring streak, and which clock hours tend to go well. Yours, or a friend's.",
     inputSchema: z.object({
       days: z.number().int().min(1).max(120).optional().describe("How many days, ending on end_date. Default 7."),
       end_date: z.string().regex(ISO).optional().describe("Last day, YYYY-MM-DD; omit for today"),
+      friend: z.string().optional().describe("A friend's username, to summarize their days instead"),
     }),
     annotations: RO,
-  }, async ({ days: n = 7, end_date }) => {
+  }, async ({ days: n = 7, end_date, friend }) => {
     const user = await whoAmI();
-    const prefs = await getPrefs(workerEnv, user.username);
+    let who = user;
+    if (friend) { const f = await friendOf(user, friend); if (f.error) return fail(f.error); who = f.them; }
+    const prefs = await getPrefs(workerEnv, who.username);
     const today = todayFor(prefs);
     const end = end_date || today;
-    const all = await readDays(workerEnv, user);
+    const all = await readDays(workerEnv, who);
     const cur = summarize(all, prefs, end, n);
     const prev = summarize(all, prefs, nextDate(end, -n), n);
-    const lines = [`${n} days ending ${longDate(end)}: ${cur.avg == null ? "nothing scored" : `${cur.avg}% signal on average`} over ${cur.scored.length} scored day${cur.scored.length === 1 ? "" : "s"} (${fmtH(cur.S)} signal, ${fmtH(cur.N)} noise).`];
+    const lines = [`${friend ? `${who.username}: ` : ""}${n} days ending ${longDate(end)}: ${cur.avg == null ? "nothing scored" : `${cur.avg}% signal on average`} over ${cur.scored.length} scored day${cur.scored.length === 1 ? "" : "s"} (${fmtH(cur.S)} signal, ${fmtH(cur.N)} noise).`];
     if (cur.avg != null && prev.avg != null) lines.push(`The ${n} days before: ${prev.avg}% (${cur.avg - prev.avg >= 0 ? "+" : ""}${cur.avg - prev.avg} points now).`);
     lines.push(`Streak: ${streakOf(all, prefs, today)} day(s) in a row scored.`);
     lines.push("", "By day:", ...cur.rows.map((r) => "- " + dayLine(r.d, r.t, today)));
@@ -211,12 +380,9 @@ function createServer() {
     annotations: RO,
   }, async ({ friend, days: n = 7 }) => {
     const user = await whoAmI();
-    const mine = await getSocial(workerEnv, user.username);
-    if (!mine.friends.length) return fail("You have no friends added yet.");
-    const name = (friend || mine.friends[0]).trim().toLowerCase();
-    if (!mine.friends.includes(name)) return fail(`${name} isn't one of your friends. Friends: ${mine.friends.join(", ")}.`);
-    const [them, theirs] = await Promise.all([getUser(workerEnv, name), getSocial(workerEnv, name)]);
-    if (!them || !theirs.friends.includes(user.username)) return fail(`${name} isn't one of your friends.`);
+    const f = await friendOf(user, friend);
+    if (f.error) return fail(f.error);
+    const { them, name } = f;
     const prefs = await getPrefs(workerEnv, user.username);
     const today = todayFor(prefs);
     const [a, b] = await Promise.all([readDays(workerEnv, user), readDays(workerEnv, them)]);
@@ -226,6 +392,63 @@ function createServer() {
     sa.rows.forEach((r, i) => lines.push(`${longDate(r.d)} | ${pc(r.t)} | ${pc(sb.rows[i].t)}`));
     const top = (s) => Object.entries(s.labels.signal).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([k, v]) => `${k} ${fmtH(v)}`).join(", ");
     if (top(sa) || top(sb)) lines.push("", `Your signal went to: ${top(sa) || "—"}`, `${name}'s signal went to: ${top(sb) || "—"}`);
+    return text(lines.join("\n"));
+  });
+
+  server.registerTool("find_blocks", {
+    title: "Find blocks",
+    description: "Search past scored blocks by label and/or words in their notes, over a stretch of days, with the total time. Good for \"when did I last work on X\" or \"how much time went to Y this month\".",
+    inputSchema: z.object({
+      query: z.string().optional().describe("Words to find in a block's label or note (case-insensitive)"),
+      label: z.string().optional().describe("Exact label (case-insensitive)"),
+      kind: z.enum(["signal", "noise"]).optional(),
+      days: z.number().int().min(1).max(400).optional().describe("How many days back, ending on end_date. Default 30."),
+      end_date: z.string().regex(ISO).optional(),
+      friend: z.string().optional().describe("Search a friend's days instead"),
+    }),
+    annotations: RO,
+  }, async ({ query, label, kind, days: n = 30, end_date, friend }) => {
+    const user = await whoAmI();
+    let who = user;
+    if (friend) { const f = await friendOf(user, friend); if (f.error) return fail(f.error); who = f.them; }
+    const prefs = await getPrefs(workerEnv, who.username);
+    const end = end_date || todayFor(prefs);
+    const all = await readDays(workerEnv, who);
+    const q = (query || "").trim().toLowerCase(), lab = (label || "").trim().toLowerCase();
+    const hits = [];
+    let mins = 0;
+    for (let i = n - 1; i >= 0; i--) {
+      const d = nextDate(end, -i);
+      for (const b of blocksOf(viewSlots(all, d, prefs))) {
+        if (kind && b.kind !== kind) continue;
+        if (lab && b.label.toLowerCase() !== lab) continue;
+        if (q && !`${b.label} ${b.note}`.toLowerCase().includes(q)) continue;
+        hits.push(`${longDate(d)} (${d}) ${blockLine(b).slice(2)}`);
+        mins += b.minutes;
+      }
+    }
+    if (!hits.length) return text(`No matching blocks in the ${n} days ending ${longDate(end)}.`);
+    const shown = hits.slice(-150);
+    return text([`${hits.length} block${hits.length === 1 ? "" : "s"}, ${fmtH(mins / 60)} in all, over the ${n} days ending ${longDate(end)}${hits.length > shown.length ? ` (latest ${shown.length} shown)` : ""}:`, ...shown.map((h) => "- " + h)].join("\n"));
+  });
+
+  server.registerTool("get_labels", {
+    title: "Get labels",
+    description: "Your two label menus (signal and noise), most used first, with use counts, plus labels removed in the last 3 hours that can still be restored.",
+    inputSchema: z.object({}),
+    annotations: RO,
+  }, async () => {
+    const user = await whoAmI();
+    const list = (await readTaskList(workerEnv, user.store)) || {};
+    const lines = [];
+    for (const [k, title] of [["areas", "Signal labels"], ["noiseAreas", "Noise labels"]]) {
+      const menu = Array.isArray(list[k]) ? list[k] : [];
+      const live = menu.filter((a) => !a.deletedAt).sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name));
+      const gone = menu.filter((a) => a.deletedAt);
+      lines.push(`${title}: ${live.map((a) => `${a.name} (${a.uses})`).join(", ") || "none"}`);
+      if (gone.length) lines.push(`  Recently removed: ${gone.map((a) => a.name).join(", ")}`);
+      if (k === "noiseAreas" && !Array.isArray(list[k])) lines.push("  (The noise menu starts from your noise blocks' labels the next time the app is opened.)");
+    }
     return text(lines.join("\n"));
   });
 
@@ -249,17 +472,116 @@ function createServer() {
     const lines = [`${(list.items || []).filter((t) => !t.done).length} open tasks.`];
     const pinned = items.filter((t) => pinnedNow(t, today));
     if (pinned.length) lines.push("", "Pinned (starred, or due by tomorrow):", ...pinned.map((t) => taskLine(t, today)));
+    const byId = Object.fromEntries(groups.map((g) => [g.id, g]));
     for (const gid of order) {
-      const here = items.filter((t) => t.group === gid || (gid === "" && t.group && !groups.some((g) => g.id === t.group)));
+      const here = items.filter((t) => t.group === gid || (gid === "" && t.group && !byId[t.group]));
       if (!here.length) continue;
-      lines.push("", `## ${gid ? groupPath(groups, gid) : "General"}`, ...here.map((t) => taskLine(t, today)));
+      const g = byId[gid];
+      lines.push("", `## ${gid ? groupPath(groups, gid) : "General"}${g && g.color ? ` (${g.color})` : ""}`, ...here.map((t) => taskLine(t, today)));
     }
     const empty = groups.filter((g) => !items.some((t) => t.group === g.id)).map((g) => groupPath(groups, g.id));
     if (empty.length) lines.push("", `Groups with nothing open: ${empty.join("; ")}`);
     return text(lines.join("\n"));
   });
 
-  const W = requireScopes("write");
+  /* ---------- scoring days ---------- */
+
+  const BLOCK = z.object({
+    from: z.string().describe("Start time, e.g. 9am or 13:30"),
+    to: z.string().describe("End time"),
+    kind: z.enum(["signal", "noise"]),
+    label: z.string().max(60).optional(),
+    note: z.string().max(200).optional(),
+  });
+
+  server.registerTool("score_blocks", {
+    title: "Score time",
+    description: "Score one or more stretches of a day as signal or noise, each with an optional label and note. Each stretch becomes its own block and overwrites whatever was scored there. Times round to 5 minutes.",
+    inputSchema: z.object({
+      date: z.string().regex(ISO).optional().describe("YYYY-MM-DD; omit for today"),
+      blocks: z.array(BLOCK).min(1).max(60),
+    }),
+    annotations: EDIT,
+    scopeChallenge: W,
+  }, async ({ date, blocks }) => {
+    const user = await whoAmI();
+    return editDay(user, date, async (slots, prefs) => {
+      const done = [];
+      for (const b of blocks) {
+        const sp = spanOf(b.from, b.to, prefs);
+        if (sp.error) return sp;
+        const v = KIND[b.kind], area = await menuName(user, v, b.label), seg = sid(), note = str(b.note, 200).trim();
+        for (let i = sp.a; i < sp.b; i++) Object.assign(slots[i], { v, area, seg, note });
+        done.push(`${b.from}–${b.to} ${b.kind}${area ? ` · ${area}` : ""}`);
+      }
+      return `Scored ${done.join("; ")}.`;
+    });
+  });
+
+  server.registerTool("edit_block", {
+    title: "Edit a block",
+    description: "Change the scored block that covers a given time: switch signal/noise, relabel (empty string clears), change the note (empty string clears), or move/resize it with new from/to times (overwriting what's there).",
+    inputSchema: z.object({
+      date: z.string().regex(ISO).optional().describe("YYYY-MM-DD; omit for today"),
+      at: z.string().describe("Any time inside the block, e.g. 10:15am"),
+      kind: z.enum(["signal", "noise"]).optional(),
+      label: z.string().max(60).optional(),
+      note: z.string().max(200).optional(),
+      from: z.string().optional().describe("New start time"),
+      to: z.string().optional().describe("New end time"),
+    }),
+    annotations: EDIT,
+    scopeChallenge: W,
+  }, async ({ date, at, kind, label, note, from, to }) => {
+    const user = await whoAmI();
+    return editDay(user, date, async (slots, prefs) => {
+      const r = blockAt(slots, at, prefs);
+      if (r.error) return r;
+      const v = kind ? KIND[kind] : r.v;
+      // Switching signal/noise keeps the label only if the other menu has it too.
+      let area = label != null ? await menuName(user, v, label) : r.area;
+      if (label == null && v !== r.v && area) {
+        const list = (await readTaskList(workerEnv, user.store)) || {};
+        if (!(list[menuOf(v)] || []).some((x) => !x.deletedAt && x.name.toLowerCase() === area.toLowerCase())) area = "";
+      }
+      const nt = note != null ? str(note, 200).trim() : r.note;
+      const seg = r.seg || sid();
+      let a = r.from, b = r.end;
+      if (from || to) {
+        const sp = spanOf(from || clock(slots[r.from].h, slots[r.from].m), to || endClock(slots, r.end), prefs);
+        if (sp.error) return sp;
+        for (let i = r.from; i < r.end; i++) Object.assign(slots[i], { v: "", area: "", seg: "", note: "" });
+        a = sp.a; b = sp.b;
+      }
+      for (let i = a; i < b; i++) Object.assign(slots[i], { v, area, seg, note: nt });
+      return `Updated the block, now ${clock(slots[a].h, slots[a].m)}–${endClock(slots, b)} ${KIND_NAME[v]}${area ? ` · ${area}` : ""}${nt ? ` — ${nt}` : ""}.`;
+    });
+  });
+
+  server.registerTool("clear_time", {
+    title: "Clear time",
+    description: "Unscore a stretch of a day (from/to), or the whole block covering a time (at). Parts of blocks outside the stretch stay.",
+    inputSchema: z.object({
+      date: z.string().regex(ISO).optional().describe("YYYY-MM-DD; omit for today"),
+      from: z.string().optional(),
+      to: z.string().optional(),
+      at: z.string().optional().describe("Clear the whole block covering this time instead"),
+    }),
+    annotations: { ...EDIT, destructiveHint: true, idempotentHint: true },
+    scopeChallenge: W,
+  }, async ({ date, from, to, at }) => {
+    const user = await whoAmI();
+    return editDay(user, date, async (slots, prefs) => {
+      let a, b;
+      if (at) { const r = blockAt(slots, at, prefs); if (r.error) return r; a = r.from; b = r.end; }
+      else if (from && to) { const sp = spanOf(from, to, prefs); if (sp.error) return sp; a = sp.a; b = sp.b; }
+      else return { error: "Give from and to, or at." };
+      for (let i = a; i < b; i++) Object.assign(slots[i], { v: "", area: "", seg: "", note: "" });
+      return `Cleared ${clock(slots[a].h, slots[a].m)}–${endClock(slots, b)}.`;
+    });
+  });
+
+  /* ---------- tasks ---------- */
 
   server.registerTool("add_task", {
     title: "Add a task",
@@ -271,7 +593,7 @@ function createServer() {
       due: z.string().regex(ISO).optional().describe("YYYY-MM-DD"),
       pinned: z.boolean().optional(),
     }),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    annotations: EDIT,
     scopeChallenge: W,
   }, async ({ text: t, group, create_group, due, pinned }) => {
     const user = await whoAmI();
@@ -282,7 +604,7 @@ function createServer() {
       const g = findGroup(list.groups || [], group);
       if (g) gid = g.id;
       else if (create_group) { gid = newId(); ops.push({ kind: "addGroup", group: { id: gid, name: str(group, 80).trim(), parent: "", collapsed: false } }); }
-      else return fail(`No group called "${group}". Groups: ${(list.groups || []).map((x) => groupPath(list.groups, x.id)).join("; ") || "none"}. Pass create_group to make it.`);
+      else return fail(`No group called "${group}". Groups: ${groupList(list.groups || [])}. Pass create_group to make it.`);
     }
     const item = { id: newId(), text: t.trim(), due: due || "", done: false, doneAt: "", createdAt: new Date().toISOString(), group: gid, ...(pinned ? { pin: true } : {}) };
     ops.push({ kind: "add", item });
@@ -303,13 +625,13 @@ function createServer() {
     title: "Complete a task",
     description: "Mark a task done, or not done again with done: false.",
     inputSchema: z.object({ id: z.string(), done: z.boolean().optional().describe("Default true") }),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { ...EDIT, idempotentHint: true },
     scopeChallenge: W,
   }, async ({ id, done = true }) => change(id, { done, doneAt: done ? new Date().toISOString() : "" }, done ? "Completed" : "Reopened"));
 
   server.registerTool("update_task", {
     title: "Edit a task",
-    description: "Change a task's text, due date (empty string clears it), group, or pin.",
+    description: "Change a task's text, due date (empty string clears it), group (moves it), or pin.",
     inputSchema: z.object({
       id: z.string(),
       text: z.string().min(1).max(500).optional(),
@@ -317,7 +639,7 @@ function createServer() {
       group: z.string().optional().describe('Group name or path; "General" for none'),
       pinned: z.boolean().optional(),
     }),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { ...EDIT, idempotentHint: true },
     scopeChallenge: W,
   }, async ({ id, text: t, due, group, pinned }) => {
     const fields = {};
@@ -328,7 +650,7 @@ function createServer() {
       const user = await whoAmI();
       const list = (await readTaskList(workerEnv, user.store)) || { groups: [] };
       const g = findGroup(list.groups || [], group);
-      if (!g) return fail(`No group called "${group}".`);
+      if (!g) return fail(`No group called "${group}". Groups: ${groupList(list.groups || [])}.`);
       fields.group = g.id;
     }
     if (!Object.keys(fields).length) return fail("Nothing to change.");
@@ -339,9 +661,214 @@ function createServer() {
     title: "Delete a task",
     description: "Remove a task from the list for good. Prefer complete_task for finished work.",
     inputSchema: z.object({ id: z.string() }),
-    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    annotations: { ...EDIT, destructiveHint: true, idempotentHint: true },
     scopeChallenge: W,
   }, async ({ id }) => change(id, null, "Deleted"));
+
+  /* ---------- groups ---------- */
+
+  const COLOR = z.string().regex(/^(#[0-9a-fA-F]{6})?$/).describe('Hex color like "#3f8cff"; empty string for none');
+
+  server.registerTool("add_group", {
+    title: "Add a group",
+    description: "Make a task group, at the top level or inside another group.",
+    inputSchema: z.object({
+      name: z.string().min(1).max(80),
+      parent: z.string().optional().describe("Group to nest it in (name or path); omit for top level"),
+      color: COLOR.optional(),
+    }),
+    annotations: EDIT,
+    scopeChallenge: W,
+  }, async ({ name, parent, color }) => {
+    const user = await whoAmI();
+    const list = (await readTaskList(workerEnv, user.store)) || { groups: [] };
+    const groups = list.groups || [];
+    let pid = "";
+    if (parent) { const p = findGroup(groups, parent); if (!p) return fail(`No group called "${parent}". Groups: ${groupList(groups)}.`); pid = p.id; }
+    const g = { id: newId(), name: name.trim(), parent: pid, collapsed: false, ...(color ? { color } : {}) };
+    const doc = await changeTaskList(workerEnv, user.store, [{ kind: "addGroup", group: g }]);
+    return text(`Made the group ${groupPath(doc.groups, g.id)}.`);
+  });
+
+  server.registerTool("update_group", {
+    title: "Edit a group",
+    description: "Rename a task group, change its color, collapse or expand it, or move it inside another group (\"General\" for the top level).",
+    inputSchema: z.object({
+      group: z.string().describe("The group's name or path"),
+      name: z.string().min(1).max(80).optional(),
+      parent: z.string().optional(),
+      color: COLOR.optional(),
+      collapsed: z.boolean().optional(),
+    }),
+    annotations: { ...EDIT, idempotentHint: true },
+    scopeChallenge: W,
+  }, async ({ group, name, parent, color, collapsed }) => {
+    const user = await whoAmI();
+    const list = (await readTaskList(workerEnv, user.store)) || { groups: [] };
+    const groups = list.groups || [];
+    const g = findGroup(groups, group);
+    if (!g || !g.id) return fail(`No group called "${group}". Groups: ${groupList(groups)}.`);
+    const fields = {};
+    if (name != null) fields.name = name.trim();
+    if (color != null) fields.color = color;
+    if (collapsed != null) fields.collapsed = collapsed;
+    if (parent != null) {
+      const p = findGroup(groups, parent);
+      if (!p) return fail(`No group called "${parent}".`);
+      // Not into itself or anything nested under it.
+      for (let at = p.id, guard = 0; at && guard < 50; guard++) {
+        if (at === g.id) return fail("A group can't go inside itself.");
+        at = (groups.find((x) => x.id === at) || {}).parent;
+      }
+      fields.parent = p.id;
+    }
+    if (!Object.keys(fields).length) return fail("Nothing to change.");
+    const doc = await changeTaskList(workerEnv, user.store, [{ kind: "updateGroup", id: g.id, fields }]);
+    return text(`Updated the group, now ${groupPath(doc.groups, g.id)}.`);
+  });
+
+  server.registerTool("delete_group", {
+    title: "Delete a group",
+    description: "Delete a task group and the groups inside it. Their tasks move to General unless delete_tasks is true, which deletes them too.",
+    inputSchema: z.object({ group: z.string(), delete_tasks: z.boolean().optional() }),
+    annotations: { ...EDIT, destructiveHint: true, idempotentHint: true },
+    scopeChallenge: W,
+  }, async ({ group, delete_tasks }) => {
+    const user = await whoAmI();
+    const list = (await readTaskList(workerEnv, user.store)) || { groups: [] };
+    const groups = list.groups || [];
+    const g = findGroup(groups, group);
+    if (!g || !g.id) return fail(`No group called "${group}". Groups: ${groupList(groups)}.`);
+    const path = groupPath(groups, g.id);
+    await changeTaskList(workerEnv, user.store, [{ kind: "deleteGroup", id: g.id, keepTasks: !delete_tasks }]);
+    return text(`Deleted ${path}${delete_tasks ? " and its tasks" : "; its tasks are in General now"}.`);
+  });
+
+  /* ---------- labels ---------- */
+
+  server.registerTool("manage_label", {
+    title: "Manage a label",
+    description: "Add a label to the signal or noise menu, rename one (optionally relabeling every past block that has it), remove one from the menu (past blocks keep it; it can be restored for 3 hours), or restore a removed one.",
+    inputSchema: z.object({
+      kind: z.enum(["signal", "noise"]),
+      action: z.enum(["add", "rename", "remove", "restore"]),
+      name: z.string().min(1).max(60),
+      new_name: z.string().min(1).max(60).optional().describe("For rename"),
+      relabel_blocks: z.boolean().optional().describe("For rename: also change the label on every past block of this kind"),
+    }),
+    annotations: EDIT,
+    scopeChallenge: W,
+  }, async ({ kind, action, name, new_name, relabel_blocks }) => {
+    const user = await whoAmI();
+    const v = KIND[kind], which = menuOf(v);
+    const list = (await readTaskList(workerEnv, user.store)) || {};
+    if (!Array.isArray(list[which])) {
+      if (which === "noiseAreas") return fail("Your noise menu hasn't been set up yet. Open kyme once and try again.");
+      list[which] = [];
+    }
+    const hit = list[which].find((a) => a.name.toLowerCase() === name.trim().toLowerCase());
+    const nm = name.trim();
+    if (action === "add") {
+      if (hit && !hit.deletedAt) return text(`"${hit.name}" is already in the ${kind} menu.`);
+      await changeTaskList(workerEnv, user.store, [{ kind: "label", which, name: hit ? hit.name : nm, restore: true }]);
+      return text(`Added "${hit ? hit.name : nm}" to the ${kind} menu.`);
+    }
+    if (!hit) return fail(`No ${kind} label called "${nm}". Call get_labels.`);
+    if (action === "remove") {
+      await changeTaskList(workerEnv, user.store, [{ kind: "label", which, name: hit.name, remove: true }]);
+      return text(`Removed "${hit.name}" from the ${kind} menu. Past blocks keep it.`);
+    }
+    if (action === "restore") {
+      if (!hit.deletedAt) return text(`"${hit.name}" is in the menu already.`);
+      await changeTaskList(workerEnv, user.store, [{ kind: "label", which, name: hit.name, restore: true }]);
+      return text(`Restored "${hit.name}".`);
+    }
+    const to = str(new_name, 60).trim();
+    if (!to) return fail("Give new_name.");
+    await changeTaskList(workerEnv, user.store, [{ kind: "label", which, name: hit.name, rename: to }]);
+    let n = 0;
+    if (relabel_blocks) {
+      const days = await readDays(workerEnv, user);
+      const changed = {};
+      for (const [date, e] of Object.entries(days)) {
+        let hitDay = false;
+        const areas = { ...(e.areas || {}) };
+        for (const k of Object.keys(areas)) {
+          if ((e.hours || {})[k] === v && areas[k].toLowerCase() === hit.name.toLowerCase()) { areas[k] = to; hitDay = true; n++; }
+        }
+        if (hitDay) changed[date] = { ...e, areas };
+      }
+      if (Object.keys(changed).length) await writeDays(workerEnv, user.store, changed);
+    }
+    return text(`Renamed "${hit.name}" to "${to}"${relabel_blocks ? `, and relabeled ${fmtH(n / 12)} of past blocks` : ""}.`);
+  });
+
+  /* ---------- settings ---------- */
+
+  server.registerTool("update_settings", {
+    title: "Change settings",
+    description: "Change the hours your day runs (clock hours 0-23; equal means a full 24 hours), the good-day line (signal %), and notifications: which kinds are on and when the score nudge and morning task list go out.",
+    inputSchema: z.object({
+      day_start: z.number().int().min(0).max(23).optional(),
+      day_end: z.number().int().min(0).max(23).optional(),
+      good_day: z.number().int().min(1).max(99).optional().describe("Signal % at which a day counts as good"),
+      notifications: z.object(Object.fromEntries(KINDS.map((k) => [k, z.boolean().optional()]))).optional()
+        .describe("nudge (score your day), morning (today's tasks), poke, request (friend requests), recap (Sunday week), ahead (a friend pulled ahead)"),
+      nudge_at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe("HH:MM, 24-hour"),
+      morning_at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe("HH:MM, 24-hour"),
+    }),
+    annotations: { ...EDIT, idempotentHint: true },
+    scopeChallenge: W,
+  }, async ({ day_start, day_end, good_day, notifications, nudge_at, morning_at }) => {
+    const user = await whoAmI();
+    const done = [];
+    if (day_start != null || day_end != null || good_day != null) {
+      const raw = (await workerEnv.LEDGER.get(`prefs:${user.username}`, "json")) || {};
+      const was = await getPrefs(workerEnv, user.username);
+      const day = { start: day_start ?? was.day.start, end: day_end ?? was.day.end };
+      if (hour(day.start) == null || hour(day.end) == null) return fail("Day hours must be 0-23.");
+      const good = goodPct(good_day) || was.good;
+      await workerEnv.LEDGER.put(`prefs:${user.username}`, JSON.stringify({ ...raw, day, ...(good ? { good } : {}) }));
+      done.push(`your day runs ${clock(day.start, 0)} to ${clock(day.end, 0)}`, `a good day is ${good || 67}%+`);
+    }
+    if (notifications || nudge_at || morning_at) {
+      const rec = await setChoices(workerEnv, user.username, { kinds: notifications, nudgeAt: nudge_at, morningAt: morning_at });
+      done.push(`notifications on: ${KINDS.filter((k) => rec.kinds[k]).join(", ") || "none"}; nudge ${rec.nudgeAt}, morning ${rec.morningAt}`);
+    }
+    if (!done.length) return fail("Nothing to change.");
+    return text(`Saved: ${done.join("; ")}.`);
+  });
+
+  /* ---------- friends ---------- */
+
+  server.registerTool("manage_friend", {
+    title: "Manage a friend",
+    description: "Send a friend request (or accept theirs by asking back), accept or decline a request to you, cancel one you sent, or remove a friend. Friends see each other's scored days, never tasks.",
+    inputSchema: z.object({ action: z.enum(FRIEND_ACTIONS), username: z.string().min(1).max(40) }),
+    annotations: { ...EDIT, openWorldHint: true },
+    scopeChallenge: W,
+  }, async ({ action, username }) => {
+    const user = await whoAmI();
+    const r = await friendAction(workerEnv, user.username, action, username);
+    if (r.error) return fail(ERRORS[r.error] || r.error);
+    const m = r.mine, name = username.trim().toLowerCase();
+    const state = m.friends.includes(name) ? "you're friends" : m.outgoing.includes(name) ? "request sent, waiting on them" : "not friends";
+    return text(`Done (${action} ${name}): ${state}. Friends: ${m.friends.join(", ") || "none"}.`);
+  });
+
+  server.registerTool("poke_friend", {
+    title: "Poke a friend",
+    description: "Send a friend a push notification nudging them to lock in, with both your scores today. Once per friend every 30 minutes.",
+    inputSchema: z.object({ username: z.string().min(1).max(40) }),
+    annotations: { ...EDIT, openWorldHint: true },
+    scopeChallenge: W,
+  }, async ({ username }) => {
+    const user = await whoAmI();
+    const r = await pokeFriend(workerEnv, user.username, username);
+    if (r.error) return fail(ERRORS[r.error] || r.error);
+    if (r.quiet) return text(`${username} is outside their day right now, so nothing was sent.`);
+    return text(r.sent ? `Poked ${username}.` : `${username} has no devices with notifications on, so nothing was sent.`);
+  });
 
   return server;
 }
@@ -374,8 +901,8 @@ async function sessionCookie(env, user) {
 }
 
 const SCOPE_TEXT = {
-  read: "See your scored days (blocks, labels, notes), your task list, and your friends' scored days",
-  write: "Add, edit, complete and delete tasks",
+  read: "See your scored days (blocks, labels, notes), labels, task list, settings, friends, and your friends' scored days",
+  write: "Score and edit your days; add, edit and delete tasks, groups and labels; change settings; add, remove and poke friends",
 };
 
 function page(title, inner) {
@@ -466,7 +993,7 @@ const AuthHandler = {
         approved.headers.set("location", redirectTo);
         return new Response(null, { status: 302, headers: approved.headers });
       }
-      if (url.pathname === "/") return html(page("kyme connector", `<h1>kyme connector</h1><p>Add <b>${esc(url.origin)}/mcp</b> as a custom connector in Claude (Settings › Connectors) to let it read your days and manage your tasks.</p>`));
+      if (url.pathname === "/") return html(page("kyme connector", `<h1>kyme connector</h1><p>Add <b>${esc(url.origin)}/mcp</b> as a custom connector in Claude (Settings › Connectors) to let it read and edit your days, tasks, labels, settings and friends.</p>`));
       return new Response("Not found", { status: 404 });
     } catch (error) {
       if (error instanceof AuthorizationError && error.redirectTo) return Response.redirect(error.redirectTo, 302);
